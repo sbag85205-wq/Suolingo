@@ -1,0 +1,132 @@
+[
+  {
+    "id": "surprised",
+    "label": "!",
+    "source": "image/야호/KakaoTalk_20261029_230208004.png"
+  },
+  {
+    "id": "hurt-words",
+    "label": "(심한말)",
+    "source": "image/야호/KakaoTalk_20261029_230208004_01.png"
+  },
+  {
+    "id": "speechless",
+    "label": ".....",
+    "source": "image/야호/KakaoTalk_20261029_230208004_02.png"
+  },
+  {
+    "id": "fire",
+    "label": "구와아아",
+    "source": "image/야호/KakaoTalk_20261029_230208004_03.png"
+  },
+  {
+    "id": "confused",
+    "label": "?",
+    "source": "image/야호/KakaoTalk_20261029_230208004_04.png"
+  },
+  {
+    "id": "bring-it",
+    "label": "덤벼!",
+    "source": "image/야호/KakaoTalk_20261029_230208004_05.png"
+  },
+  {
+    "id": "rolling",
+    "label": "데굴데굴",
+    "source": "image/야호/KakaoTalk_20261029_230208004_06.png"
+  },
+  {
+    "id": "lalala",
+    "label": "룰루~",
+    "source": "image/야호/KakaoTalk_20261029_230208004_07.png"
+  },
+  {
+    "id": "sorry",
+    "label": "미안..",
+    "source": "image/야호/KakaoTalk_20261029_230208004_08.png"
+  },
+  {
+    "id": "want-home",
+    "label": "집....",
+    "source": "image/야호/KakaoTalk_20261029_230208004_09.png"
+  },
+  {
+    "id": "hungry",
+    "label": "배고파...",
+    "source": "image/야호/KakaoTalk_20261029_230208004_10.png"
+  },
+  {
+    "id": "miss-you",
+    "label": "보고싶어...",
+    "source": "image/야호/KakaoTalk_20261029_230208004_11.png"
+  },
+  {
+    "id": "shocked",
+    "label": "!!!!!",
+    "source": "image/야호/KakaoTalk_20261029_230208004_12.png"
+  },
+  {
+    "id": "love",
+    "label": "사랑해",
+    "source": "image/야호/KakaoTalk_20261029_230208004_13.png"
+  },
+  {
+    "id": "sad",
+    "label": "슬퍼...",
+    "source": "image/야호/KakaoTalk_20261029_230208004_14.png"
+  },
+  {
+    "id": "zoom",
+    "label": "슝~!",
+    "source": "image/야호/KakaoTalk_20261029_230208004_15.png"
+  },
+  {
+    "id": "excited",
+    "label": "신나!",
+    "source": "image/야호/KakaoTalk_20261029_230208004_16.png"
+  },
+  {
+    "id": "ouch",
+    "label": "아파...",
+    "source": "image/야호/KakaoTalk_20261029_230208004_17.png"
+  },
+  {
+    "id": "yay",
+    "label": "예이~!",
+    "source": "image/야호/KakaoTalk_20261029_230208004_18.png"
+  },
+  {
+    "id": "shivering",
+    "label": "오들오들...",
+    "source": "image/야호/KakaoTalk_20261029_230208004_19.png"
+  },
+  {
+    "id": "yum",
+    "label": "웅냠냠",
+    "source": "image/야호/KakaoTalk_20261029_230208004_20.png"
+  },
+  {
+    "id": "sleepy",
+    "label": "흐음...",
+    "source": "image/야호/KakaoTalk_20261029_230208004_21.png"
+  },
+  {
+    "id": "hmm",
+    "label": "Hmm...",
+    "source": "image/야호/KakaoTalk_20261029_230208004_22.png"
+  },
+  {
+    "id": "hmph",
+    "label": "흥",
+    "source": "image/야호/KakaoTalk_20261029_230208004_23.png"
+  },
+  {
+    "id": "thrilled",
+    "label": "(흥분)",
+    "source": "image/야호/KakaoTalk_20261029_230208004_24.png"
+  },
+  {
+    "id": "teary",
+    "label": "T....",
+    "source": "image/야호/KakaoTalk_20261029_230208004_25.png"
+  }
+]

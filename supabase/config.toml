@@ -1,0 +1,10 @@
+# Only the settings this project relies on. `supabase link` fills in the rest.
+project_id = "suolingo"
+
+[auth]
+enable_anonymous_sign_ins = true
+
+[functions.gate]
+# The function verifies the session itself (admin.auth.getUser), which works
+# with both legacy and new JWT signing keys.
+verify_jwt = false
