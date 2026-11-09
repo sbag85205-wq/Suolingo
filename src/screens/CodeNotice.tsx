@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { RecoveryCode } from '../components/RecoveryCode';
-import { expressionSrc } from '../config';
+import { stickerSrc } from '../config';
 
 export function CodeNotice({ code, recovered, onContinue }: { code: string; recovered: boolean; onContinue: () => void }) {
   const [saved, setSaved] = useState(false);
   return (
     <main className="screen center">
-      <img className="mascot" src={expressionSrc(recovered ? 'yay' : 'lalala')} alt="" style={{ width: 200 }} />
+      <img className="mascot" src={stickerSrc(recovered ? 'yay' : 'love')} alt="" style={{ width: 150 }} />
       <h2 className="title-sm">{recovered ? '다시 만나서 반가워!' : '환영해!'}</h2>
       <p className="muted">
         {recovered ? '이전 복구 코드는 이제 쓸 수 없어요. 새 코드를 저장해 줘.' : '이 기기는 다음부터 자동으로 들어와요.'}

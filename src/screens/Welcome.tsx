@@ -1,11 +1,12 @@
-import { APP_NAME, COPY } from '../config';
+import { APP_NAME, COPY, LOGO_TEXT } from '../config';
 import { Mascot } from '../components/Mascot';
 
 export function Welcome({ onStart, onRecover, notice }: { onStart: () => void; onRecover: () => void; notice?: string }) {
   return (
     <main className="screen center welcome">
-      <Mascot size={260} className="bob" />
-      <h1 className="title">{APP_NAME}</h1>
+      <Mascot size={200} className="bob" />
+      <h1 className="logo big">{LOGO_TEXT}</h1>
+      <p className="app-name">{APP_NAME}</p>
       <p className="tagline">{COPY.tagline}</p>
       <p className="muted">{COPY.welcome}</p>
       {notice && <p className="notice">{notice}</p>}

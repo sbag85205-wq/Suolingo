@@ -30,3 +30,6 @@ dist-ssr
 supabase/.temp
 supabase/.branches
 .vercel
+
+# Python
+__pycache__/

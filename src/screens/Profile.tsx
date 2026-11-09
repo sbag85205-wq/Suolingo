@@ -36,7 +36,7 @@ export function Profile({ couple }: { couple: Couple }) {
 
   return (
     <main className="screen with-nav">
-      <h2 className="title-sm">🦖 내 프로필</h2>
+      <h1 className="page-title">프로필</h1>
 
       <section className="card stack">
         <div className="row">
@@ -69,10 +69,10 @@ export function Profile({ couple }: { couple: Couple }) {
       </section>
 
       <section className="card">
-        <h3 className="section-title">💑 우리</h3>
+        <h2 className="card-title">우리</h2>
         <div className="row">
           <Avatar id={me.avatar_id} size={44} /> <b>{me.nickname}</b>
-          <span className="heart">♥</span>
+          <span className="heart" aria-hidden>♥</span>
           {partner ? <><Avatar id={partner.avatar_id} size={44} /> <b>{partner.nickname}</b></> : <span className="muted">기다리는 중…</span>}
         </div>
       </section>
@@ -121,7 +121,7 @@ function SessionSafety() {
 
   return (
     <section className="card stack">
-      <h3 className="section-title">🔐 안전한 접속</h3>
+      <h2 className="card-title">안전한 접속</h2>
       <p className="muted small">
         이 기기는 자동으로 들어와요. 휴대폰을 바꾸거나 브라우저 데이터를 지웠을 때는 <b>복구 코드</b>로 돌아올 수 있어요.
         복구 코드를 잃어버렸다면 지금 새로 만들어 저장해 둬.

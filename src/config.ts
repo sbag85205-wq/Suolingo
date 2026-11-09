@@ -12,17 +12,19 @@ export const COPY = {
   bothDone: '오늘도 둘 다 성공! 💚',
 };
 
-export const MASCOT_SRC = '/characters/original.png';
+// UI uses the tidied character set (scripts/build_ui_characters.py).
+// The untouched drawings stay in image/야호 and public/characters/{original.png,expressions/}.
+export const MASCOT_SRC = '/characters/ui/mascot.png';
 
 export type AvatarId = 'green' | 'pink' | 'sky' | 'yellow' | 'lavender' | 'lime';
 
 export const AVATARS: { id: AvatarId; label: string; line: string; soft: string }[] = [
-  { id: 'green', label: '기본 초록', line: '#35B86B', soft: '#E4F6E9' },
-  { id: 'pink', label: '연분홍', line: '#F078A0', soft: '#FFE8EF' },
-  { id: 'sky', label: '하늘', line: '#46A5E6', soft: '#E3F2FC' },
-  { id: 'yellow', label: '노랑', line: '#E1A01E', soft: '#FFF4CC' },
-  { id: 'lavender', label: '연보라', line: '#A07DE1', soft: '#EFE8FB' },
-  { id: 'lime', label: '연두', line: '#87C837', soft: '#EEF8DD' },
+  { id: 'green', label: '초록', line: '#58B276', soft: '#EDF7F0' },
+  { id: 'pink', label: '분홍', line: '#E8829F', soft: '#FCEFF3' },
+  { id: 'sky', label: '하늘', line: '#68A8DE', soft: '#EDF4FB' },
+  { id: 'yellow', label: '노랑', line: '#D9A43C', soft: '#FBF4E4' },
+  { id: 'lavender', label: '보라', line: '#9E88D6', soft: '#F2EFFA' },
+  { id: 'lime', label: '연두', line: '#8CC054', soft: '#F2F8EA' },
 ];
 
 /** Row colours for the two people: each person's character colour; if both picked
@@ -42,7 +44,12 @@ export function notePlaceholder(goalTitle: string | undefined) {
 }
 
 export const avatarOf = (id: string | undefined) => AVATARS.find((a) => a.id === id) ?? AVATARS[0];
-export const avatarSrc = (id: string | undefined) => `/characters/avatars/${avatarOf(id).id}.png`;
+export const avatarSrc = (id: string | undefined) => `/characters/ui/avatars/${avatarOf(id).id}.png`;
 
-// Emotion drawings (public/characters/expressions/*.png) — see manifest.json there.
+// Original emotion drawings (public/characters/expressions/*.png) — see manifest.json there.
 export const expressionSrc = (id: string) => `/characters/expressions/${id}.png`;
+
+/** Tidied state stickers, same style as the mascot and avatars. */
+export type StickerId =
+  | 'love' | 'surprised' | 'hmph' | 'yay' | 'excited' | 'lalala' | 'sad' | 'sorry' | 'sleepy' | 'miss-you';
+export const stickerSrc = (id: StickerId) => `/characters/ui/stickers/${id}.png`;
