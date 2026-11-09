@@ -4,6 +4,7 @@ import { Avatar } from '../components/Avatar';
 import { formatLong, formatShort, formatTime, monthGrid, monthRange, pad } from '../lib/date';
 import { useLive } from '../lib/live';
 import { loadRange, type Couple, type DailyMessage, type Profile } from '../lib/api';
+import { countsOn, dayStatus, goalsOf, isDone, nameOn } from '../lib/routines';
 
 const WEEK = ['일', '월', '화', '수', '목', '금', '토'];
 
@@ -18,6 +19,7 @@ export function Records({ couple, today }: { couple: Couple; today: string }) {
   const [ty, tm] = today.split('-').map(Number);
   const [ym, setYm] = useState({ y: ty, m: tm });
   const [selected, setSelected] = useState(today);
+  const [filter, setFilter] = useState<string>('all'); // 'all' or a routine id
   const { from, to } = monthRange(ym.y, ym.m);
   const range = useLive(() => loadRange(from, to), [from, to]);
   const { me, partner } = couple;
@@ -25,14 +27,21 @@ export function Records({ couple, today }: { couple: Couple; today: string }) {
   const colorOf = (p: Profile) =>
     personColor(p.avatar_id, p.id === me.id ? partner?.avatar_id : me.avatar_id, p.id !== me.id);
 
-  // date → who completed, and whether a 명언 was written that day
-  const byDate = useMemo(() => {
-    const map = new Map<string, { quote: boolean; done: Set<string> }>();
-    const entry = (d: string) => map.get(d) ?? (map.set(d, { quote: false, done: new Set() }), map.get(d)!);
-    range.data?.messages.forEach((m) => { entry(m.date).quote = true; });
-    range.data?.checks.forEach((c) => { if (c.completed) entry(c.date).done.add(c.owner_id); });
-    return map;
-  }, [range.data]);
+  const quoteDays = useMemo(() => new Set(range.data?.messages.map((m) => m.date)), [range.data]);
+  const filterGoal = couple.goals.find((g) => g.id === filter) ?? null;
+
+  /** Dot for one person on one day: 'on' all done · 'part' some · 'off' none · null = nothing counted that day. */
+  const dotFor = (p: Profile, d: string): 'on' | 'part' | 'off' | null => {
+    const checks = range.data?.checks;
+    if (filterGoal) {
+      if (filterGoal.owner_id !== p.id) return null;
+      if (isDone(checks, filterGoal.id, d)) return 'on';
+      return countsOn(filterGoal, d) ? 'off' : null;
+    }
+    const st = dayStatus(couple.goals, checks, p.id, d);
+    if (!st.total) return checks?.some((c) => c.owner_id === p.id && c.date === d && c.completed) ? 'on' : null;
+    return st.all ? 'on' : st.done ? 'part' : 'off';
+  };
 
   const goTo = (y: number, m: number) => {
     const d = new Date(Date.UTC(y, m - 1, 1));
@@ -70,6 +79,20 @@ export function Records({ couple, today }: { couple: Couple; today: string }) {
           </button>
         </div>
 
+        <label className="routine-filter">
+          <span className="muted small">루틴</span>
+          <select value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="루틴 선택">
+            <option value="all">전체 루틴</option>
+            {people.map((p) => (
+              <optgroup key={p.id} label={p.nickname}>
+                {goalsOf(couple.goals, p.id).map((g) => (
+                  <option key={g.id} value={g.id}>{g.title}{g.active ? '' : ' (보관)'}</option>
+                ))}
+              </optgroup>
+            ))}
+          </select>
+        </label>
+
         <table className="calendar">
           <thead><tr>{WEEK.map((w) => <th key={w}>{w}</th>)}</tr></thead>
           <tbody>
@@ -78,23 +101,20 @@ export function Records({ couple, today }: { couple: Couple; today: string }) {
                 {week.map((d, j) => {
                   if (!d) return <td key={j} />;
                   const future = d > today;
-                  const info = byDate.get(d);
-                  const both = !!partner && people.every((p) => info?.done.has(p.id));
+                  const dots = people.map((p) => ({ p, s: future ? null : dotFor(p, d) }));
+                  const both = !filterGoal && !!partner && dots.every((x) => x.s === 'on');
                   return (
                     <td key={j}>
                       <button className={`day ${d === selected ? 'sel' : ''} ${d === today ? 'today' : ''} ${both ? 'both' : ''}`}
                         disabled={future} onClick={() => setSelected(d)} aria-pressed={d === selected}
-                        aria-label={`${formatShort(d)}${info?.quote ? ' · 명언 있음' : ''}${future ? '' : ` · ${people.map((p) => `${p.nickname} ${info?.done.has(p.id) ? '완료' : '미완료'}`).join(', ')}`}`}>
+                        aria-label={`${formatShort(d)}${quoteDays.has(d) ? ' · 명언 있음' : ''}${dots.filter((x) => x.s).map((x) => ` · ${x.p.nickname} ${x.s === 'on' ? '완료' : x.s === 'part' ? '일부 완료' : '미완료'}`).join('')}`}>
                         <span className="num">{Number(d.slice(8))}</span>
-                        {!future && (
-                          <span className="dots">
-                            {people.map((p) => (
-                              <i key={p.id} className={`dot ${info?.done.has(p.id) ? 'on' : ''}`}
-                                style={{ '--c': colorOf(p).line } as CSSProperties} />
-                            ))}
-                          </span>
-                        )}
-                        {info?.quote && <QuoteIcon />}
+                        <span className="dots">
+                          {dots.map(({ p, s }) => (
+                            <i key={p.id} className={`dot ${s ?? 'none'}`} style={{ '--c': colorOf(p).line } as CSSProperties} />
+                          ))}
+                        </span>
+                        {quoteDays.has(d) && <QuoteIcon />}
                       </button>
                     </td>
                   );
@@ -106,9 +126,10 @@ export function Records({ couple, today }: { couple: Couple; today: string }) {
 
         <div className="legend">
           {people.map((p) => (
-            <span key={p.id}><i className="dot on" style={{ '--c': colorOf(p).line } as CSSProperties} />{p.nickname} 완료</span>
+            <span key={p.id}><i className="dot on" style={{ '--c': colorOf(p).line } as CSSProperties} />{p.nickname}</span>
           ))}
-          {partner && <span><i className="swatch" />둘 다 완료</span>}
+          {!filterGoal && <span><i className="dot part" style={{ '--c': 'var(--muted)' } as CSSProperties} />일부</span>}
+          {!filterGoal && partner && <span><i className="swatch" />둘 다 완료</span>}
           <span><QuoteIcon />명언 있음</span>
         </div>
       </section>
@@ -133,22 +154,35 @@ export function Records({ couple, today }: { couple: Couple; today: string }) {
               <div className="record-block">
                 <p className="record-label">루틴 기록</p>
                 {people.map((p) => {
-                  const goals = couple.goals.filter((g) => g.owner_id === p.id);
-                  const mine = dayChecks.filter((c) => c.owner_id === p.id);
-                  const shownGoals = goals.filter((g) => g.active || mine.some((c) => c.goal_id === g.id));
-                  const note = dayNotes.find((n) => n.owner_id === p.id);
+                  const shown = goalsOf(couple.goals, p.id)
+                    .filter((g) => !filterGoal || g.id === filterGoal.id)
+                    .filter((g) => countsOn(g, selected) || dayChecks.some((c) => c.goal_id === g.id) || dayNotes.some((n) => n.goal_id === g.id));
+                  const legacy = filterGoal ? [] : dayNotes.filter((n) => n.owner_id === p.id && !n.goal_id);
+                  if (filterGoal && !shown.length) return null;
                   return (
                     <div key={p.id} className="record-row" style={{ '--c': colorOf(p).line, '--c-soft': colorOf(p).soft } as CSSProperties}>
                       <Avatar id={p.avatar_id} size={36} />
                       <div className="grow">
-                        <div className="record-line">
-                          <b>{p.nickname}</b>
-                          {shownGoals.map((g) => {
-                            const done = mine.some((c) => c.goal_id === g.id && c.completed);
-                            return <span key={g.id} className={`chip ${done ? 'done' : ''}`}>{g.title} {done ? '완료' : '미완료'}</span>;
+                        <b className="record-name">{p.nickname}</b>
+                        {!shown.length && !legacy.length && <p className="muted small">이날은 루틴이 없었어요.</p>}
+                        <ul className="record-routines">
+                          {shown.map((g) => {
+                            const done = isDone(range.data?.checks, g.id, selected);
+                            const note = dayNotes.find((n) => n.goal_id === g.id);
+                            return (
+                              <li key={g.id}>
+                                <div className="record-line">
+                                  <span className="record-routine">{nameOn(g, selected, dayChecks, dayNotes)}{!g.active && <em> · 보관</em>}</span>
+                                  <span className={`chip ${done ? 'done' : ''}`}>{done ? '완료' : '미완료'}</span>
+                                </div>
+                                {note && <p className="note-text">{note.content}</p>}
+                              </li>
+                            );
                           })}
-                        </div>
-                        {note ? <p className="note-text">{note.content}</p> : <p className="muted small">한줄평 없음</p>}
+                          {legacy.map((n) => (
+                            <li key={n.id}><span className="record-routine">한줄평</span><p className="note-text">{n.content}</p></li>
+                          ))}
+                        </ul>
                       </div>
                     </div>
                   );

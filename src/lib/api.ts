@@ -3,13 +3,21 @@ import { supabase } from './supabase';
 import type { AvatarId } from '../config';
 
 export type Profile = { id: string; slot: 1 | 2; nickname: string; avatar_id: AvatarId };
-export type Goal = { id: string; owner_id: string; title: string; active: boolean; sort_order: number };
+/** A routine. start_date/archived_at decide which days it counts on (see lib/routines.ts). */
+export type Goal = {
+  id: string; owner_id: string; title: string; active: boolean; sort_order: number;
+  start_date: string; archived_at: string | null;
+};
 export type DailyMessage = {
   id: string; date: string; author_id: string; content: string; created_at: string; updated_at: string;
 };
-export type DailyCheck = { id: string; goal_id: string; owner_id: string; date: string; completed: boolean };
-/** 루틴 한줄평 — one per person per day, separate from 오늘의 명언 (daily_messages) and from the check. */
-export type DailyNote = { id: string; owner_id: string; date: string; content: string; updated_at: string };
+/** goal_title = the routine's name when the record was written. */
+export type DailyCheck = { id: string; goal_id: string; owner_id: string; date: string; completed: boolean; goal_title: string | null };
+/** 루틴 한줄평 — one per routine per day (goal_id null = legacy one-per-person note), separate from
+ *  오늘의 명언 (daily_messages) and from the check. */
+export type DailyNote = {
+  id: string; owner_id: string; goal_id: string | null; goal_title: string | null; date: string; content: string; updated_at: string;
+};
 export type Couple = { me: Profile; partner: Profile | null; goals: Goal[] };
 
 function check<T>(res: { data: T; error: { message: string } | null }): T {
@@ -76,7 +84,7 @@ export async function loadCouple(): Promise<Couple | null> {
   if (!meId) return null;
   const profiles = check(await supabase.from('profiles').select('id, slot, nickname, avatar_id').order('slot')) as Profile[];
   const goals = check(
-    await supabase.from('goals').select('id, owner_id, title, active, sort_order').order('sort_order').order('created_at'),
+    await supabase.from('goals').select('id, owner_id, title, active, sort_order, start_date, archived_at').order('sort_order').order('created_at'),
   ) as Goal[];
   const me = profiles.find((p) => p.id === meId);
   if (!me) return null;
@@ -86,8 +94,8 @@ export async function loadCouple(): Promise<Couple | null> {
 export async function loadRange(from: string, to: string) {
   const [msgs, checks, notes] = await Promise.all([
     supabase.from('daily_messages').select('*').gte('date', from).lte('date', to),
-    supabase.from('daily_checks').select('id, goal_id, owner_id, date, completed').gte('date', from).lte('date', to),
-    supabase.from('daily_notes').select('id, owner_id, date, content, updated_at').gte('date', from).lte('date', to),
+    supabase.from('daily_checks').select('id, goal_id, owner_id, date, completed, goal_title').gte('date', from).lte('date', to),
+    supabase.from('daily_notes').select('id, owner_id, goal_id, goal_title, date, content, updated_at').gte('date', from).lte('date', to),
   ]);
   return {
     messages: check(msgs) as DailyMessage[],
@@ -103,10 +111,27 @@ export async function postMessage(content: string): Promise<DailyMessage> {
   return res.data;
 }
 
-/** Save today's 한줄평 (empty text clears it). */
-export async function saveNote(content: string) {
-  check(await supabase.rpc('save_note', { p_content: content }));
+/** Save today's 한줄평 for one routine (empty text clears it). */
+export async function saveGoalNote(goalId: string, content: string) {
+  check(await supabase.rpc('save_goal_note', { p_goal_id: goalId, p_content: content }));
 }
+
+const routineError = (message: string) =>
+  message.includes('goals_owner_active_title_key') ? '이미 같은 이름의 루틴이 있어요.'
+  : message.includes('too_many_routines') ? '루틴은 20개까지 만들 수 있어요.'
+  : message.includes('check constraint') ? '루틴 이름은 1~30자로 적어 주세요.'
+  : '저장하지 못했어요. 다시 시도해 주세요.';
+
+async function routineCall<T>(p: PromiseLike<{ data: T; error: { message: string } | null }>) {
+  const res = await p;
+  if (res.error) throw new Error(routineError(res.error.message));
+  return res.data;
+}
+
+export const addGoal = (title: string) => routineCall(supabase.rpc('add_goal', { p_title: title }));
+export const renameGoal = (id: string, title: string) => routineCall(supabase.from('goals').update({ title }).eq('id', id));
+/** Archive (active=false) or restore. Records are never deleted. */
+export const setGoalActive = (id: string, active: boolean) => routineCall(supabase.from('goals').update({ active }).eq('id', id));
 
 export async function setCheck(goalId: string, completed: boolean) {
   check(await supabase.rpc('set_check', { p_goal_id: goalId, p_completed: completed }));
@@ -114,10 +139,6 @@ export async function setCheck(goalId: string, completed: boolean) {
 
 export async function updateProfile(id: string, patch: { nickname?: string; avatar_id?: AvatarId }) {
   check(await supabase.from('profiles').update(patch).eq('id', id));
-}
-
-export async function updateGoalTitle(id: string, title: string) {
-  check(await supabase.from('goals').update({ title }).eq('id', id));
 }
 
 export async function deviceCount(): Promise<number> {

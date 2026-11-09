@@ -136,6 +136,70 @@ select pg_temp.expect((select count(*) from public.daily_notes) = 0, 'stranger s
 select pg_temp.expect_error($$select public.save_note('hi')$$, 'not_member');
 reset role;
 
+-- 6c. routines: add / rename / archive, per-routine checks and notes
+select pg_temp.as_user('00000000-0000-0000-0000-000000000001');
+select pg_temp.expect((public.add_goal('  영양제 먹기 ')).title = '영양제 먹기', 'u1 adds a routine (trimmed)');
+select pg_temp.expect((select start_date = public.kst_today() and active and archived_at is null and sort_order = 1
+                       from public.goals where title = '영양제 먹기'), 'new routine: starts today, active, after existing');
+select pg_temp.expect_error($$select public.add_goal('영양제 먹기')$$, 'goals_owner_active_title_key');
+select pg_temp.expect_error($$select public.add_goal('')$$, 'check constraint');
+select pg_temp.expect_error($$insert into public.goals (owner_id, title) select id, '남의 루틴' from public.profiles where slot = 2$$, 'row-level security');
+select pg_temp.expect_error($$delete from public.goals$$, 'permission denied');
+-- two routines, independent checks + notes on the same day
+select public.set_check((select id from public.goals where title = '영양제 먹기'), true);
+select pg_temp.expect((select count(*) from public.daily_checks where owner_id = public.my_profile_id() and date = public.kst_today()) = 2, 'one check row per routine per day');
+select public.save_goal_note((select id from public.goals where title = '영양제 먹기'), '비타민 먹었어');
+select public.save_goal_note((select id from public.goals where title = '영양제 먹기'), '비타민 D도 먹었어');
+select public.save_goal_note((select id from public.goals where title = '운동하기'), '푸시업 10개');
+select pg_temp.expect((select count(*) from public.daily_notes where owner_id = public.my_profile_id() and date = public.kst_today()) = 2, 'one note per routine per day (update, not duplicate)');
+select pg_temp.expect((select content from public.daily_notes where goal_title = '영양제 먹기') = '비타민 D도 먹었어', 'routine note updated');
+select pg_temp.expect_error($$select public.save_goal_note((select id from public.goals where title = '운동하기'), repeat('a', 301))$$, 'check constraint');
+-- partner: can read, cannot write on my routines
+select pg_temp.as_user('00000000-0000-0000-0000-000000000002');
+select pg_temp.expect((select count(*) from public.goals where title = '영양제 먹기') = 1, 'partner sees my new routine');
+select pg_temp.expect((select count(*) from public.daily_notes where goal_title = '영양제 먹기') = 1, 'partner reads my routine note');
+update public.goals set title = '해킹', active = false where title = '영양제 먹기';
+select pg_temp.expect((select active and title = '영양제 먹기' from public.goals where title = '영양제 먹기'), 'partner cannot rename/archive my routine');
+select pg_temp.expect_error($$select public.save_goal_note((select id from public.goals where title = '영양제 먹기'), 'x')$$, 'row-level security');
+select pg_temp.expect_error($$select public.set_check((select id from public.goals where title = '영양제 먹기'), false)$$, 'row-level security');
+update public.daily_notes set content = 'hacked' where goal_title = '영양제 먹기';
+select pg_temp.expect((select content from public.daily_notes where goal_title = '영양제 먹기') = '비타민 D도 먹었어', 'partner cannot edit my routine note');
+-- rename keeps history under the old name
+reset role;
+insert into public.daily_checks (goal_id, owner_id, date, completed)
+  select id, owner_id, public.kst_today() - 3, true from public.goals where title = '영양제 먹기';
+select pg_temp.as_user('00000000-0000-0000-0000-000000000001');
+update public.goals set title = '영양제 챙기기' where title = '영양제 먹기';
+select pg_temp.expect((select goal_title from public.daily_checks c join public.goals g on g.id = c.goal_id
+                       where g.title = '영양제 챙기기' and c.date = public.kst_today() - 3) = '영양제 먹기', 'past record keeps the old routine name');
+select pg_temp.expect((select count(*) from public.daily_checks c join public.goals g on g.id = c.goal_id where g.title = '영양제 챙기기') = 2,
+                      'rename keeps records on the same routine');
+select pg_temp.expect((select goal_title from public.daily_checks c join public.goals g on g.id = c.goal_id
+                       where g.title = '영양제 챙기기' and c.date = public.kst_today()) = '영양제 챙기기', 'rename relabels today''s record');
+select pg_temp.expect((select goal_title from public.daily_notes n join public.goals g on g.id = n.goal_id
+                       where g.title = '영양제 챙기기' and n.date = public.kst_today()) = '영양제 챙기기', 'rename relabels today''s note');
+-- archive / restore
+update public.goals set active = false where title = '영양제 챙기기';
+select pg_temp.expect((select archived_at is not null from public.goals where title = '영양제 챙기기'), 'archive sets archived_at');
+select pg_temp.expect_error($$select public.set_check((select id from public.goals where title = '영양제 챙기기'), true)$$, 'row-level security');
+select pg_temp.expect_error($$select public.save_goal_note((select id from public.goals where title = '영양제 챙기기'), 'x')$$, 'row-level security');
+select pg_temp.expect((select count(*) from public.daily_checks c join public.goals g on g.id = c.goal_id where g.title = '영양제 챙기기') = 2
+                      and (select count(*) from public.daily_notes where goal_title = '영양제 챙기기') = 1, 'archived routine keeps its checks and notes');
+select pg_temp.expect((public.add_goal('영양제 챙기기')).title = '영양제 챙기기', 'same name can be reused while the old one is archived');
+select pg_temp.expect_error($$update public.goals set active = true where title = '영양제 챙기기' and not active$$, 'goals_owner_active_title_key');
+update public.goals set title = '영양제(예전)' where title = '영양제 챙기기' and not active;
+update public.goals set active = true where title = '영양제(예전)';
+select pg_temp.expect((select active and archived_at is null from public.goals where title = '영양제(예전)'), 'restore clears archived_at');
+select pg_temp.expect_error($$update public.goals set start_date = '2000-01-01' where owner_id = public.my_profile_id()$$, 'permission denied');
+-- legacy app call still works (first active routine)
+select pg_temp.expect((public.save_note('예전 앱에서 저장')).goal_id = (select id from public.goals where owner_id = public.my_profile_id() and active order by sort_order, created_at limit 1),
+                      'old save_note() writes to the first active routine');
+-- cap: 20 routines per person
+select public.add_goal('루틴 ' || g) from generate_series(1, 17) g;
+select pg_temp.expect((select count(*) from public.goals where owner_id = public.my_profile_id()) = 20, '20 routines allowed');
+select pg_temp.expect_error($$select public.add_goal('21번째')$$, 'too_many_routines');
+reset role;
+
 -- 7. recovery: code moves u1 to a new device and is rotated
 set role service_role;
 select pg_temp.expect_error($$select public.gate_recover('00000000-0000-0000-0000-000000000004','wrong','new')$$, 'invalid_code');

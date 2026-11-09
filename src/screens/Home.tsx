@@ -2,10 +2,11 @@ import { useState } from 'react';
 import { COPY, LOGO_TEXT, personColor, stickerSrc } from '../config';
 import { Mascot } from '../components/Mascot';
 import { Avatar } from '../components/Avatar';
-import { WeekRow } from '../components/WeekRow';
+import { RoutineCard } from '../components/RoutineCard';
 import { formatLong, formatTime, weekOf } from '../lib/date';
 import { useLive } from '../lib/live';
 import { loadRange, postMessage, type Couple, type DailyMessage, type Profile } from '../lib/api';
+import { dayStatus, goalsOf } from '../lib/routines';
 
 /** Home: logo → 오늘의 명언 (daily_messages) → Weekly Goal → each person's week + 한줄평. */
 export function Home({ couple, today }: { couple: Couple; today: string }) {
@@ -17,10 +18,12 @@ export function Home({ couple, today }: { couple: Couple; today: string }) {
   const people = [me, partner].filter(Boolean) as Profile[];
   const colorOf = (p: Profile) =>
     personColor(p.avatar_id, p.id === me.id ? partner?.avatar_id : me.avatar_id, p.id !== me.id);
-  const goalOf = (p: Profile) => couple.goals.find((g) => g.owner_id === p.id && g.active);
-  const doneOn = (p: Profile, d: string) =>
-    !!range.data?.checks.some((c) => c.owner_id === p.id && c.date === d && c.completed);
-  const bothDone = !!partner && people.every((p) => doneOn(p, today));
+  const status = (p: Profile, d: string) => dayStatus(couple.goals, range.data?.checks, p.id, d);
+  // this week so far: completed routine-days / routine-days that counted (future days excluded)
+  const weekTotals = (p: Profile) => week.filter((d) => d <= today).map((d) => status(p, d))
+    .reduce((a, s) => ({ done: a.done + s.done, total: a.total + s.total }), { done: 0, total: 0 });
+  // celebrate only when BOTH have at least one routine today and finished all of them
+  const bothDone = !!partner && people.every((p) => status(p, today).all);
   const md = (d: string) => `${Number(d.slice(5, 7))}.${Number(d.slice(8))}`;
 
   return (
@@ -45,17 +48,18 @@ export function Home({ couple, today }: { couple: Couple; today: string }) {
         </div>
         <ul className="card goal-list">
           {people.map((p) => {
-            const count = week.filter((d) => doneOn(p, d)).length;
+            const t = status(p, today);
+            const w = weekTotals(p);
             return (
               <li key={p.id}>
                 <Avatar id={p.avatar_id} size={32} />
                 <div className="goal-text">
                   <b>{p.nickname}</b>
-                  <span>{goalOf(p)?.title ?? '목표 없음'}</span>
+                  <span>{t.total ? `오늘 ${t.done}/${t.total}개 완료` : '오늘 루틴 없음'}</span>
                 </div>
-                <div className="goal-count" aria-label={`이번 주 ${count}일 완료`}>
-                  <span className="bar"><i style={{ width: `${(count / 7) * 100}%`, background: colorOf(p).line }} /></span>
-                  <b>{count}</b><span>/7</span>
+                <div className="goal-count" aria-label={`이번 주 ${w.total}번 중 ${w.done}번 완료`}>
+                  <span className="bar"><i style={{ width: `${w.total ? (w.done / w.total) * 100 : 0}%`, background: colorOf(p).line }} /></span>
+                  <b>{w.done}</b><span>/{w.total}</span>
                 </div>
               </li>
             );
@@ -72,10 +76,10 @@ export function Home({ couple, today }: { couple: Couple; today: string }) {
       )}
 
       <section className="section" aria-labelledby="h-week">
-        <div className="section-head"><h2 id="h-week">이번 주 루틴</h2></div>
+        <div className="section-head"><h2 id="h-week">오늘의 루틴</h2><span className="section-sub">루틴을 누르면 이번 주 기록</span></div>
         <div className="stack gap-lg">
           {people.map((p) => (
-            <WeekRow key={p.id} person={p} isMe={p.id === me.id} color={colorOf(p)} goal={goalOf(p)}
+            <RoutineCard key={p.id} person={p} isMe={p.id === me.id} color={colorOf(p)} goals={goalsOf(couple.goals, p.id)}
               week={week} today={today} data={range.data} reload={range.reload} />
           ))}
         </div>

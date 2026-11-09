@@ -2,29 +2,26 @@ import { useEffect, useState } from 'react';
 import { APP_NAME, AVATARS, type AvatarId } from '../config';
 import { Avatar } from '../components/Avatar';
 import { RecoveryCode } from '../components/RecoveryCode';
-import { deviceCount, forgetOtherDevices, gate, gateMessage, updateGoalTitle, updateProfile, type Couple } from '../lib/api';
+import { deviceCount, forgetOtherDevices, gate, gateMessage, updateProfile, type Couple } from '../lib/api';
 import { notifyChange } from '../lib/live';
 
 export function Profile({ couple }: { couple: Couple }) {
   const { me, partner } = couple;
-  const myGoal = couple.goals.find((g) => g.owner_id === me.id && g.active);
+  const myRoutines = couple.goals.filter((g) => g.owner_id === me.id && g.active);
 
   const [nickname, setNickname] = useState(me.nickname);
   const [avatarId, setAvatarId] = useState<AvatarId>(me.avatar_id);
-  const [goalTitle, setGoalTitle] = useState(myGoal?.title ?? '');
   const [saved, setSaved] = useState('');
   const [busy, setBusy] = useState(false);
 
-  const dirty = nickname.trim() !== me.nickname || avatarId !== me.avatar_id ||
-    (myGoal && goalTitle.trim() !== myGoal.title);
+  const dirty = nickname.trim() !== me.nickname || avatarId !== me.avatar_id;
 
   const save = async () => {
-    if (!nickname.trim() || (myGoal && !goalTitle.trim())) return;
+    if (!nickname.trim()) return;
     setBusy(true);
     setSaved('');
     try {
       await updateProfile(me.id, { nickname: nickname.trim(), avatar_id: avatarId });
-      if (myGoal && goalTitle.trim() !== myGoal.title) await updateGoalTitle(myGoal.id, goalTitle.trim());
       setSaved('저장했어요!');
       notifyChange();
     } catch {
@@ -58,10 +55,11 @@ export function Profile({ couple }: { couple: Couple }) {
             ))}
           </div>
         </fieldset>
-        <label className="field">
-          <span>내 목표</span>
-          <input value={goalTitle} onChange={(e) => setGoalTitle(e.target.value)} maxLength={30} disabled={!myGoal} />
-        </label>
+        <div className="field">
+          <span>내 루틴</span>
+          <p className="small">{myRoutines.length ? myRoutines.map((g) => g.title).join(' · ') : '아직 루틴이 없어요.'}</p>
+          <p className="muted small">루틴 추가·이름 수정·보관은 홈의 ‘오늘의 루틴’에서 할 수 있어요.</p>
+        </div>
         <div className="row end">
           {saved && <small className="muted grow">{saved}</small>}
           <button className="btn primary" disabled={!dirty || busy} onClick={save}>{busy ? '저장 중…' : '저장하기'}</button>
