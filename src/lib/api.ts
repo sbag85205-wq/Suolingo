@@ -8,7 +8,7 @@ export type DailyMessage = {
   id: string; date: string; author_id: string; content: string; created_at: string; updated_at: string;
 };
 export type DailyCheck = { id: string; goal_id: string; owner_id: string; date: string; completed: boolean };
-/** 루틴 한줄평 — one per person per day, separate from 오늘의 한마디 and from the check. */
+/** 루틴 한줄평 — one per person per day, separate from 오늘의 명언 (daily_messages) and from the check. */
 export type DailyNote = { id: string; owner_id: string; date: string; content: string; updated_at: string };
 export type Couple = { me: Profile; partner: Profile | null; goals: Goal[] };
 

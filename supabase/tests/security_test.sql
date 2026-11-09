@@ -62,7 +62,7 @@ select pg_temp.expect_error($$insert into public.daily_messages (couple_id, auth
 select pg_temp.as_user('00000000-0000-0000-0000-000000000002');
 select pg_temp.expect_error($$select public.post_message('나도 쓸래')$$, 'taken');
 update public.daily_messages set content = 'hacked';
-select pg_temp.expect((select content from public.daily_messages) = '수정했어', 'u2 cannot edit u1''s message');
+select pg_temp.expect((select content from public.daily_messages where date = public.kst_today()) = '수정했어', 'u2 cannot edit u1''s message');
 select pg_temp.expect_error($$update public.daily_messages set author_id = public.my_profile_id()$$, 'permission denied');
 select pg_temp.expect_error($$delete from public.daily_messages$$, 'permission denied');
 select pg_temp.expect((select count(*) from public.daily_messages) = 1, 'u2 can read the message');
@@ -85,6 +85,18 @@ select pg_temp.as_user('00000000-0000-0000-0000-000000000002');
 update public.daily_checks set completed = false;
 select pg_temp.expect((select bool_or(completed) from public.daily_checks where date = public.kst_today()), 'u2 cannot toggle u1''s check');
 select pg_temp.expect((select count(*) from public.daily_checks) = 2, 'u2 sees u1''s checks');
+reset role;
+
+-- 5b. past 오늘의 명언 (daily_messages) are read-only, even for their author
+insert into public.daily_messages (couple_id, author_id, date, content)
+  select couple_id, id, public.kst_today() - 400, '1년도 더 된 명언' from public.profiles where slot = 1;
+select pg_temp.as_user('00000000-0000-0000-0000-000000000001');
+update public.daily_messages set content = '과거 수정' where date < public.kst_today();
+select pg_temp.expect((select content from public.daily_messages where date < public.kst_today()) = '1년도 더 된 명언', 'author cannot edit a past 명언');
+select pg_temp.as_user('00000000-0000-0000-0000-000000000002');
+update public.daily_messages set content = '남의 과거 수정' where date < public.kst_today();
+select pg_temp.expect((select content from public.daily_messages where date < public.kst_today()) = '1년도 더 된 명언', 'partner cannot edit a past 명언');
+select pg_temp.expect((select count(*) from public.daily_messages where date < public.kst_today()) = 1, 'partner can read a past 명언');
 reset role;
 
 -- 6. profiles: only mine, only nickname/avatar

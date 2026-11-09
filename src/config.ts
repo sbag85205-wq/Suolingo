@@ -8,7 +8,7 @@ export const COPY = {
   welcome: '오늘도 함께 기록해 볼까?',
   homeGreeting: '오늘도 우리의 하루를 기록해 보자!',
   question: '우리가 처음 사귄 날짜는?',
-  emptyMessage: '오늘은 어떤 말을 남겨 볼까?',
+  emptyMessage: '오늘은 어떤 명언을 남겨볼까?',
   bothDone: '오늘도 둘 다 성공! 💚',
 };
 

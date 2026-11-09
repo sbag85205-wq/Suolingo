@@ -7,7 +7,7 @@ import { formatLong, formatTime, weekOf } from '../lib/date';
 import { useLive } from '../lib/live';
 import { loadRange, postMessage, type Couple, type DailyMessage, type Profile } from '../lib/api';
 
-/** Home: logo → 오늘의 한마디 → Weekly Goal → each person's week + 한줄평. */
+/** Home: logo → 오늘의 명언 (daily_messages) → Weekly Goal → each person's week + 한줄평. */
 export function Home({ couple, today }: { couple: Couple; today: string }) {
   const week = weekOf(today);
   const range = useLive(() => loadRange(week[0], week[6]), [week[0]]);
@@ -34,7 +34,7 @@ export function Home({ couple, today }: { couple: Couple; today: string }) {
       </header>
 
       <section className="section" aria-labelledby="h-msg">
-        <div className="section-head"><h2 id="h-msg">오늘의 한마디</h2></div>
+        <div className="section-head"><h2 id="h-msg">오늘의 명언</h2></div>
         <TodayMessage couple={couple} message={message} loading={!range.data} onSaved={range.reload} />
       </section>
 
@@ -106,7 +106,7 @@ function TodayMessage({ couple, message, loading, onSaved }: {
       setEditing(false);
     } catch (e) {
       setError(e instanceof Error && e.message === 'taken'
-        ? '방금 상대방이 먼저 남겼어요. 오늘은 그 한마디를 읽어 볼까요?'
+        ? '방금 상대방이 먼저 명언을 남겼어요. 오늘은 그 명언을 읽어 볼까요?'
         : '저장하지 못했어요. 다시 시도해 주세요.');
       setEditing(false);
     } finally {
@@ -119,7 +119,7 @@ function TodayMessage({ couple, message, loading, onSaved }: {
     return (
       <div className="card quote-card stack">
         <textarea value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={200} rows={3} autoFocus
-          placeholder="예) 오늘도 포기하지 말고 한 걸음씩!" aria-label="오늘의 한마디" />
+          placeholder="오늘의 명언을 적어 줘. 예) 오늘도 포기하지 말고 한 걸음씩!" aria-label="오늘의 명언" />
         <div className="row end">
           <small className="muted grow">{draft.length}/200</small>
           <button className="btn ghost small" onClick={() => setEditing(false)} disabled={busy}>취소</button>
