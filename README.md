@@ -3,7 +3,9 @@
 > 우리 둘의 작은 하루 — 두 사람만 쓰는 루틴 공유 웹사이트
 
 - **오늘의 한마디**: 하루에 하나, 먼저 쓴 사람의 글이 그날의 한마디가 돼요. 같은 날에는 쓴 사람만 고칠 수 있어요.
-- **오늘의 목표**: 각자 자기 목표만 체크하고, 상대 화면에도 실시간으로 반영돼요.
+- **Weekly Goal**: 두 사람의 목표와 이번 주(월~일, 한국 시간) 7개의 동그라미. 완료한 날은 각자 색으로 채워져요.
+- **루틴 한줄평**: 체크와 별개로 매일 한 줄(300자) 기록. 본인만 쓰고 상대는 읽기만 해요. 동그라미를 누르면 그날의 한줄평이 보여요.
+- **오늘의 목표 체크**: 각자 자기 목표만 체크하고, 상대 화면에도 실시간으로 반영돼요. 둘 다 완료하면 "오늘도 둘 다 성공! 💚"
 - **기록**: 월별 캘린더에서 날짜별 한마디와 목표 완료 기록을 볼 수 있어요.
 - **로그인 없음**: 처음 한 번만 별명, 캐릭터, 기념일 질문을 입력하면 이후에는 같은 브라우저에서 자동으로 들어와요.
 
@@ -29,7 +31,7 @@ suolingo/
 │  ├─ components/              ← Avatar, Mascot, MessageBubble, GoalCard, BottomNav …
 │  └─ screens/                 ← Welcome, Setup, Recover, CodeNotice, Home, Records, Profile
 ├─ supabase/
-│  ├─ migrations/…_init.sql    ← 테이블·제약조건·RLS·함수 전체
+│  ├─ migrations/              ← …_init.sql(전체 스키마), …_daily_notes.sql(루틴 한줄평)
 │  ├─ functions/gate/index.ts  ← 기념일 검증·프로필 생성·복구 코드 (Edge Function)
 │  ├─ tests/                   ← DB 보안 테스트
 │  └─ config.toml
@@ -60,17 +62,29 @@ pip install pillow && python scripts/build_characters.py
 
 1. <https://supabase.com>에서 무료 프로젝트를 만들어요 (Region: Northeast Asia (Seoul) 추천).
 2. **Authentication → Sign In / Providers → Anonymous sign-ins**를 켜요.
-3. **SQL Editor**에 `supabase/migrations/20261109000000_init.sql` 전체를 붙여 넣고 **Run** 해요.
-   - CLI를 쓴다면: `npx supabase login` → `npx supabase link --project-ref <ref>` → `npx supabase db push`
-4. Edge Function을 배포하고 기념일을 비밀값으로 저장해요 (코드나 GitHub에는 절대 넣지 않아요).
+3. 마이그레이션 적용 (CLI 권장 — 이미 적용된 파일은 건너뛰어요):
+   ```bash
+   npx supabase login --no-browser
+   npx supabase link --project-ref <ref>
+   npx supabase migration list --remote      # 원격에 적용된 것 확인
+   npx supabase db push --remote --dry-run   # 미리보기
+   npx supabase db push --remote             # 적용
+   ```
+   SQL Editor를 쓴다면 `supabase/migrations/`의 파일을 **이름 순서대로** 한 번씩만 실행해요.
+4. 적용 확인 (운영 DB에서도 안전 — 읽기 전용 / 전부 롤백):
+   ```bash
+   npx supabase db query --remote --read-only -f supabase/tests/remote_structure_check.sql
+   npx supabase db query --remote -f supabase/tests/remote_rls_check.sql   # "ALL PASSED (rolled back…)" 가 정상
+   ```
+5. Edge Function을 배포하고 기념일을 비밀값으로 저장해요 (코드나 GitHub에는 절대 넣지 않아요).
    ```bash
    npx supabase login
    npx supabase link --project-ref <프로젝트 ref>
-   npx supabase secrets set COUPLE_ANNIVERSARY=YYYY-MM-DD   # 처음 사귄 날짜
+   read -rsp '처음 사귄 날짜(YYYY-MM-DD): ' A; echo; npx supabase secrets set COUPLE_ANNIVERSARY="$A"; unset A   # 화면·history에 안 남게
    npx supabase functions deploy gate --no-verify-jwt
    ```
    `--no-verify-jwt`를 붙이는 이유: 함수 안에서 `auth.getUser()`로 세션을 직접 검증하기 때문이에요.
-5. **Project Settings → API**에서 `Project URL`과 `anon`(또는 publishable) 키를 복사해 둬요.
+6. **Project Settings → API**에서 `Project URL`과 `anon`(또는 publishable) 키를 복사해 둬요.
    - `service_role` / secret 키는 **프론트엔드나 Vercel 환경변수에 절대 넣지 마세요.** Edge Function에는 Supabase가 자동으로 넣어 줘요.
 
 ## 2. 로컬 실행
@@ -81,7 +95,12 @@ cp .env.example .env.local      # VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY 입�
 npm run dev                     # http://localhost:5173
 ```
 
-같은 와이파이의 휴대폰에서 보려면 `npm run dev -- --host`로 실행해요.
+원격(교육) 서버에서 띄워서 내 PC 브라우저로 볼 때:
+```bash
+npm run dev -- --host 0.0.0.0 --port 3033 --strictPort
+```
+VS Code(Remote-SSH)라면 **PORTS** 탭 → *Forward a Port* → `3033` → 내 PC에서 `http://localhost:3033`.
+VS Code가 포트를 자동 감지하면 따로 추가하지 않아도 돼요.
 
 ## 3. GitHub + Vercel 배포
 

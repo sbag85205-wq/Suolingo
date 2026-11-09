@@ -8,6 +8,8 @@ export type DailyMessage = {
   id: string; date: string; author_id: string; content: string; created_at: string; updated_at: string;
 };
 export type DailyCheck = { id: string; goal_id: string; owner_id: string; date: string; completed: boolean };
+/** 루틴 한줄평 — one per person per day, separate from 오늘의 한마디 and from the check. */
+export type DailyNote = { id: string; owner_id: string; date: string; content: string; updated_at: string };
 export type Couple = { me: Profile; partner: Profile | null; goals: Goal[] };
 
 function check<T>(res: { data: T; error: { message: string } | null }): T {
@@ -81,26 +83,29 @@ export async function loadCouple(): Promise<Couple | null> {
   return { me, partner: profiles.find((p) => p.id !== meId) ?? null, goals };
 }
 
-export async function loadDay(date: string) {
-  const [msg, checks] = await Promise.all([
-    supabase.from('daily_messages').select('*').eq('date', date).maybeSingle(),
-    supabase.from('daily_checks').select('id, goal_id, owner_id, date, completed').eq('date', date),
-  ]);
-  return { message: check(msg) as DailyMessage | null, checks: check(checks) as DailyCheck[] };
-}
-
 export async function loadRange(from: string, to: string) {
-  const [msgs, checks] = await Promise.all([
+  const [msgs, checks, notes] = await Promise.all([
     supabase.from('daily_messages').select('*').gte('date', from).lte('date', to),
     supabase.from('daily_checks').select('id, goal_id, owner_id, date, completed').gte('date', from).lte('date', to),
+    supabase.from('daily_notes').select('id, owner_id, date, content, updated_at').gte('date', from).lte('date', to),
   ]);
-  return { messages: check(msgs) as DailyMessage[], checks: check(checks) as DailyCheck[] };
+  return {
+    messages: check(msgs) as DailyMessage[],
+    checks: check(checks) as DailyCheck[],
+    notes: check(notes) as DailyNote[],
+  };
 }
+export type RangeData = Awaited<ReturnType<typeof loadRange>>;
 
 export async function postMessage(content: string): Promise<DailyMessage> {
   const res = await supabase.rpc('post_message', { p_content: content });
   if (res.error) throw new Error(res.error.message.includes('taken') ? 'taken' : res.error.message);
   return res.data;
+}
+
+/** Save today's 한줄평 (empty text clears it). */
+export async function saveNote(content: string) {
+  check(await supabase.rpc('save_note', { p_content: content }));
 }
 
 export async function setCheck(goalId: string, completed: boolean) {

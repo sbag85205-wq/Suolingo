@@ -21,6 +21,7 @@ export function Records({ couple, today }: { couple: Couple; today: string }) {
     const map = new Map<string, { msg: boolean; done: Set<string> }>();
     const entry = (d: string) => map.get(d) ?? (map.set(d, { msg: false, done: new Set() }), map.get(d)!);
     range.data?.messages.forEach((m) => { entry(m.date).msg = true; });
+    range.data?.notes.forEach((n) => { entry(n.date).msg = true; });
     range.data?.checks.forEach((c) => { if (c.completed) entry(c.date).done.add(c.owner_id); });
     return map;
   }, [range.data]);
@@ -33,6 +34,7 @@ export function Records({ couple, today }: { couple: Couple; today: string }) {
 
   const dayMessage = range.data?.messages.find((m) => m.date === selected) ?? null;
   const dayChecks = range.data?.checks.filter((c) => c.date === selected) ?? [];
+  const dayNotes = range.data?.notes.filter((n) => n.date === selected) ?? [];
   const selectedInMonth = selected >= from && selected <= to;
 
   return (
@@ -49,7 +51,7 @@ export function Records({ couple, today }: { couple: Couple; today: string }) {
           {people.map((p) => (
             <span key={p.id}><i className="dot on" style={{ background: avatarOf(p.avatar_id).line }} />{p.nickname}</span>
           ))}
-          <span>💬 한마디</span>
+          <span>💬 한마디·한줄평</span>
         </div>
         <table className="calendar">
           <thead><tr>{WEEK.map((w) => <th key={w}>{w}</th>)}</tr></thead>
@@ -108,6 +110,9 @@ export function Records({ couple, today }: { couple: Couple; today: string }) {
                           <span className="box" aria-hidden>{done ? '✓' : ''}</span>{g.title} {done ? '완료' : '미완료'}
                         </p>;
                       })}
+                      {dayNotes.filter((n) => n.owner_id === p.id).map((n) => (
+                        <p key={n.id} className="note-text small">“{n.content}”</p>
+                      ))}
                     </div>
                   </div>
                 );

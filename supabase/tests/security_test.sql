@@ -99,6 +99,31 @@ update public.goals set title = '해킹' where owner_id <> public.my_profile_id(
 select pg_temp.expect((select count(*) from public.goals where title = '해킹') = 0, 'u2 cannot rename u1''s goal');
 reset role;
 
+-- 6b. routine notes (루틴 한줄평): mine only, today only, one per day, 300 chars
+select pg_temp.as_user('00000000-0000-0000-0000-000000000002');
+select pg_temp.expect((public.save_note('주인공의 선택이 인상 깊었어')).content = '주인공의 선택이 인상 깊었어', 'u2 saves a note');
+select pg_temp.expect((public.save_note('수정한 한줄평')).content = '수정한 한줄평', 'u2 edits own note');
+select pg_temp.expect((select count(*) from public.daily_notes) = 1, 'one note per person per day');
+select pg_temp.expect_error($$select public.save_note(repeat('가', 301))$$, 'check constraint');
+select pg_temp.as_user('00000000-0000-0000-0000-000000000001');
+select pg_temp.expect((select count(*) from public.daily_notes) = 1, 'u1 can read u2''s note');
+update public.daily_notes set content = 'hacked';
+delete from public.daily_notes;
+select pg_temp.expect((select content from public.daily_notes) = '수정한 한줄평', 'u1 cannot edit/delete u2''s note');
+select pg_temp.expect((public.save_note('푸시업 3개, 윗몸일으키기 2개 성공!')).owner_id = public.my_profile_id(), 'u1 saves own note (independent of checks)');
+reset role;
+insert into public.daily_notes (owner_id, date, content)
+  select id, public.kst_today() - 1, '어제 기록' from public.profiles where slot = 2;
+select pg_temp.as_user('00000000-0000-0000-0000-000000000002');
+update public.daily_notes set content = '어제 고침' where date < public.kst_today();
+select pg_temp.expect((select content from public.daily_notes where date < public.kst_today()) = '어제 기록', 'past notes are read-only');
+select public.save_note('  ');
+select pg_temp.expect((select count(*) from public.daily_notes where date = public.kst_today() and owner_id = public.my_profile_id()) = 0, 'empty save clears today''s note');
+select pg_temp.as_user('00000000-0000-0000-0000-000000000003');
+select pg_temp.expect((select count(*) from public.daily_notes) = 0, 'stranger sees no notes');
+select pg_temp.expect_error($$select public.save_note('hi')$$, 'not_member');
+reset role;
+
 -- 7. recovery: code moves u1 to a new device and is rotated
 set role service_role;
 select pg_temp.expect_error($$select public.gate_recover('00000000-0000-0000-0000-000000000004','wrong','new')$$, 'invalid_code');

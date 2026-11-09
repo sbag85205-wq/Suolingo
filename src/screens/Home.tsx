@@ -1,55 +1,82 @@
 import { useState } from 'react';
-import { COPY } from '../config';
+import { COPY, LOGO_TEXT, expressionSrc, personColor } from '../config';
 import { Mascot } from '../components/Mascot';
-import { MessageBubble } from '../components/MessageBubble';
-import { GoalCard } from '../components/GoalCard';
-import { formatLong } from '../lib/date';
+import { Avatar } from '../components/Avatar';
+import { HandLine } from '../components/HandLine';
+import { WeekRow } from '../components/WeekRow';
+import { formatLong, formatTime, weekOf } from '../lib/date';
 import { useLive } from '../lib/live';
-import { loadDay, postMessage, setCheck, type Couple } from '../lib/api';
+import { loadRange, postMessage, type Couple, type DailyMessage, type Profile } from '../lib/api';
 
+/** Home, laid out after the hand-drawn wireframe:
+ *  logo → 오늘의 한마디 → Weekly Goal → each person's Mon–Sun row + 한줄평. */
 export function Home({ couple, today }: { couple: Couple; today: string }) {
-  const day = useLive(() => loadDay(today), [today]);
-  const message = day.data?.message ?? null;
-  const people = [couple.me, couple.partner];
+  const week = weekOf(today);
+  const range = useLive(() => loadRange(week[0], week[6]), [week[0]]);
+  const { me, partner } = couple;
+  const message = range.data?.messages.find((m) => m.date === today) ?? null;
+
+  const people = [me, partner].filter(Boolean) as Profile[];
+  const colorOf = (p: Profile) =>
+    personColor(p.avatar_id, p.id === me.id ? partner?.avatar_id : me.avatar_id, p.id !== me.id);
+  const goalOf = (p: Profile) => couple.goals.find((g) => g.owner_id === p.id && g.active);
+  const doneOn = (p: Profile, d: string) =>
+    !!range.data?.checks.some((c) => c.owner_id === p.id && c.date === d && c.completed);
+  const bothDone = !!partner && people.every((p) => doneOn(p, today));
 
   return (
-    <main className="screen with-nav">
-      <header className="home-head">
-        <Mascot size={150} className="bob" />
-        <div>
-          <p className="date">{formatLong(today)}</p>
-          <p className="greet">{COPY.homeGreeting}</p>
+    <main className="screen with-nav diary">
+      <header className="logo-head">
+        <div className="logo-line">
+          <Mascot size={74} className="bob logo-mascot" />
+          <h1 className="logo"><span className="highlight">{LOGO_TEXT}</span></h1>
         </div>
+        <p className="logo-date">{formatLong(today)}</p>
       </header>
 
-      <section className="card">
-        <h3 className="section-title">💬 오늘의 한마디</h3>
-        <TodayMessage couple={couple} message={message} loading={!day.data} onSaved={day.reload} />
+      <section aria-label="오늘의 한마디">
+        <p className="label">오늘의 한마디</p>
+        <TodayMessage couple={couple} message={message} loading={!range.data} onSaved={range.reload} />
       </section>
 
-      <section className="card">
-        <h3 className="section-title">🌱 오늘의 목표</h3>
-        <div className="stack">
-          {people.map((p, i) =>
-            p ? (
-              <GoalCard key={p.id} person={p} isMe={i === 0} goals={couple.goals.filter((g) => g.owner_id === p.id && g.active)}
-                checks={day.data?.checks ?? []}
-                onToggle={async (goalId, value) => { await setCheck(goalId, value); await day.reload(); }} />
-            ) : (
-              <div key="waiting" className="goal-card waiting">
-                <p>아직 한 사람이 기다리고 있어요 💌</p>
-                <small className="muted">상대방이 이 사이트에 들어와서 프로필을 만들면 여기에 나타나요.</small>
-              </div>
-            ),
-          )}
-        </div>
+      <section className="weekly-band" aria-label="Weekly Goal">
+        <h2>Weekly Goal</h2>
+        <ul>
+          {people.map((p) => (
+            <li key={p.id}>
+              <i className="dot on" style={{ background: colorOf(p).line }} />
+              <b>{p.nickname}</b> · {goalOf(p)?.title ?? '목표 없음'}
+              <small> {week.filter((d) => doneOn(p, d)).length}/7</small>
+            </li>
+          ))}
+          {!partner && <li className="muted">상대방을 기다리는 중 💌</li>}
+        </ul>
       </section>
+
+      {bothDone && (
+        <div className="both-done" role="status">
+          <img className="mascot pop-in" src={expressionSrc('yay')} alt="" />
+          <p>{COPY.bothDone}</p>
+        </div>
+      )}
+
+      <section className="week-rows" aria-label="주간 루틴">
+        {people.map((p) => (
+          <WeekRow key={p.id} person={p} isMe={p.id === me.id} color={colorOf(p)} goal={goalOf(p)}
+            week={week} today={today} data={range.data} reload={range.reload} />
+        ))}
+        {!partner && (
+          <p className="muted center-text">상대방이 사이트에 들어와 프로필을 만들면 여기에 나타나요.</p>
+        )}
+      </section>
+
+      <HandLine />
     </main>
   );
 }
 
 function TodayMessage({ couple, message, loading, onSaved }: {
-  couple: Couple; message: import('../lib/api').DailyMessage | null; loading: boolean; onSaved: () => Promise<void>;
+  couple: Couple; message: DailyMessage | null; loading: boolean; onSaved: () => Promise<void>;
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
@@ -59,7 +86,7 @@ function TodayMessage({ couple, message, loading, onSaved }: {
   if (loading) return <p className="muted">불러오는 중…</p>;
 
   const mine = message?.author_id === couple.me.id;
-  const author = message ? (mine ? couple.me : couple.partner) : null;
+  const author = message ? (mine ? couple.me : couple.partner) : couple.me;
 
   const save = async () => {
     if (!draft.trim()) return;
@@ -68,49 +95,55 @@ function TodayMessage({ couple, message, loading, onSaved }: {
     try {
       await postMessage(draft);
       setEditing(false);
-      await onSaved();
     } catch (e) {
       setError(e instanceof Error && e.message === 'taken'
         ? '앗, 방금 상대방이 먼저 남겼어요! 오늘은 그 한마디를 읽어 볼까?'
         : '저장하지 못했어요. 다시 시도해 줘.');
-      await onSaved();
       setEditing(false);
     } finally {
       setBusy(false);
+      await onSaved();
     }
   };
 
-  if (editing) {
-    return (
-      <div className="stack">
-        <textarea value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={200} rows={3} autoFocus
-          placeholder="예) 오늘도 포기하지 말고 한 걸음씩!" />
-        <div className="row end">
-          <small className="muted grow">{draft.length}/200</small>
-          <button className="btn ghost" onClick={() => setEditing(false)} disabled={busy}>취소</button>
-          <button className="btn primary" onClick={save} disabled={busy || !draft.trim()}>{busy ? '저장 중…' : mine ? '수정하기' : '남기기'}</button>
-        </div>
-      </div>
-    );
-  }
-
-  if (!message) {
-    return (
-      <div className="empty-msg">
-        <p>{COPY.emptyMessage}</p>
-        {error && <p className="error">{error}</p>}
-        <button className="btn primary" onClick={() => { setDraft(''); setEditing(true); }}>✏️ 한마디 남기기</button>
-      </div>
-    );
-  }
-
   return (
-    <div className="stack">
-      <MessageBubble message={message} author={author} mine={mine} />
-      {error && <p className="error">{error}</p>}
-      {mine && (
-        <button className="btn ghost small self-end" onClick={() => { setDraft(message.content); setEditing(true); }}>✏️ 수정</button>
-      )}
+    <div className="quote-row">
+      <div className="who">
+        <Avatar id={author?.avatar_id} size={60} alt="" />
+        <span className="who-name">{message ? author?.nickname : couple.me.nickname}</span>
+      </div>
+      <div className="quote-side">
+        {editing ? (
+          <div className="stack">
+            <textarea value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={200} rows={3} autoFocus
+              placeholder="예) 오늘도 포기하지 말고 한 걸음씩!" aria-label="오늘의 한마디" />
+            <div className="row end">
+              <small className="muted grow">{draft.length}/200</small>
+              <button className="btn ghost small" onClick={() => setEditing(false)} disabled={busy}>취소</button>
+              <button className="btn primary small" onClick={save} disabled={busy || !draft.trim()}>
+                {busy ? '저장 중…' : mine ? '수정하기' : '남기기'}
+              </button>
+            </div>
+          </div>
+        ) : message ? (
+          <>
+            <p className="memo">{message.content}</p>
+            <div className="row memo-meta">
+              <small className="muted grow">
+                {formatTime(message.created_at)}{message.updated_at !== message.created_at && ' · 수정됨'}
+              </small>
+              {mine && (
+                <button className="btn ghost small" onClick={() => { setDraft(message.content); setEditing(true); }}>✏️ 수정</button>
+              )}
+            </div>
+          </>
+        ) : (
+          <button className="memo empty" onClick={() => { setDraft(''); setEditing(true); }}>
+            {COPY.emptyMessage} <u>✏️ 남기기</u>
+          </button>
+        )}
+        {error && <p className="error">{error}</p>}
+      </div>
     </div>
   );
 }

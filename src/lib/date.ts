@@ -33,3 +33,16 @@ export const monthRange = (y: number, m: number) => ({
   from: toYmd(y, m, 1),
   to: toYmd(y, m, new Date(Date.UTC(y, m, 0)).getUTCDate()),
 });
+
+const WEEKDAYS = ['월', '화', '수', '목', '금', '토', '일'];
+export const weekdayKo = (i: number) => WEEKDAYS[i];
+
+/** Monday → Sunday dates of the KST week that contains `today` ('YYYY-MM-DD'). */
+export function weekOf(today: string): string[] {
+  const [y, m, d] = today.split('-').map(Number);
+  const mondayOffset = (new Date(Date.UTC(y, m - 1, d)).getUTCDay() + 6) % 7; // Mon = 0 … Sun = 6
+  return Array.from({ length: 7 }, (_, i) => {
+    const t = new Date(Date.UTC(y, m - 1, d - mondayOffset + i));
+    return toYmd(t.getUTCFullYear(), t.getUTCMonth() + 1, t.getUTCDate());
+  });
+}

@@ -59,7 +59,8 @@ begin
   perform set_config('role', 'authenticated', true);
   perform set_config('request.jwt.claims', json_build_object('sub', u3, 'role', 'authenticated')::text, true);
   select (select count(*) from public.profiles) + (select count(*) from public.goals)
-       + (select count(*) from public.daily_messages) + (select count(*) from public.daily_checks) into n;
+       + (select count(*) from public.daily_messages) + (select count(*) from public.daily_checks)
+       + (select count(*) from public.daily_notes) into n;
   if n <> 0 then raise exception 'FAIL: anonymous stranger sees % rows', n; end if;
   report := array_append(report, 'PASS anonymous stranger sees 0 rows');
   begin
@@ -76,6 +77,7 @@ begin
   ---------------------------------------------------------------- member 1 writes
   perform set_config('request.jwt.claims', json_build_object('sub', u1, 'role', 'authenticated')::text, true);
   perform public.post_message('첫 한마디');
+  perform public.save_note('푸시업 3개!');
   perform public.set_check((select id from public.goals where owner_id = public.my_profile_id()), true);
   perform public.set_check((select id from public.goals where owner_id = public.my_profile_id()), true);
   if (select count(*) from public.daily_checks) <> 1 then raise exception 'FAIL: duplicate check rows'; end if;
@@ -94,6 +96,8 @@ begin
   end;
   update public.daily_messages set content = 'hacked';
   update public.daily_checks set completed = false;
+  update public.daily_notes set content = 'hacked';
+  delete from public.daily_notes;
   update public.profiles set nickname = '해킹' where slot = 1;
   update public.goals set title = '해킹' where owner_id <> public.my_profile_id();
   begin
@@ -110,10 +114,11 @@ begin
   if (select content from public.daily_messages) <> '첫 한마디'
      or not (select completed from public.daily_checks)
      or (select nickname from public.profiles where slot = 1) <> '테스트1'
+     or (select content from public.daily_notes) is distinct from '푸시업 3개!'
      or exists (select 1 from public.goals where title = '해킹') then
     raise exception 'FAIL: partner modified the other person''s data';
   end if;
-  report := array_append(report, 'PASS partner cannot edit/delete the other person''s message, check, profile or goal');
+  report := array_append(report, 'PASS partner cannot edit/delete the other person''s message, check, note, profile or goal');
 
   ---------------------------------------------------------------- recovery
   perform public.gate_recover(u4, 'test-hash-1', 'test-hash-1b');
