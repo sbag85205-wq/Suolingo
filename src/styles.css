@@ -181,8 +181,7 @@ textarea { resize: none; line-height: 1.5; }
   border-style: dashed; border-color: var(--line-strong); box-shadow: none; color: var(--ink-2); font-size: 15px;
 }
 
-.quote-edited { margin: 0; padding-left: 50px; font-size: 12px; color: var(--muted); }
-.past-quote .quote-edited { padding-left: 0; }
+.quote-reuse { align-self: flex-start; font-size: 13px; }
 .conflict-note { font-size: 14px; color: var(--ink-2); background: var(--pink-soft); border-radius: var(--r-md); padding: 10px 12px; }
 .conflict-text { margin: 6px 0 4px; color: var(--ink); white-space: pre-wrap; word-break: break-word; }
 

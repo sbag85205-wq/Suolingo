@@ -69,6 +69,10 @@ select pg_temp.as_user('00000000-0000-0000-0000-000000000001');
 select pg_temp.expect_error($$select public.post_message('옛 버전에서 고침', 1)$$, 'conflict');
 select pg_temp.expect((select content from public.daily_messages) = '같이 고친 명언', 'stale edit does not overwrite the newer one');
 select pg_temp.expect((public.post_message('수정했어', 2)).content = '수정했어', 'u1 edits again from the latest version');
+select pg_temp.expect((select content = '수정했어' and last_editor_id = public.my_profile_id() and author_id = public.my_profile_id()
+                               and version = 3 and updated_at >= created_at and position('같이 고친' in content) = 0
+                        from public.daily_messages),
+                      'A→B→A: text REPLACED (not appended), last editor back to u1, still one row');
 select pg_temp.expect_error($$update public.daily_messages set author_id = gen_random_uuid()$$, 'permission denied');
 select pg_temp.expect_error($$update public.daily_messages set last_editor_id = null$$, 'permission denied');
 select pg_temp.expect_error($$update public.daily_messages set version = 99$$, 'permission denied');
