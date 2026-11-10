@@ -176,3 +176,13 @@ psql -d suolingo_test -f supabase/tests/security_test.sql      # 모두 PASS →
 ## 나중에 확장하려면
 - **목표 여러 개**: `goals`는 이미 사람마다 여러 개를 저장할 수 있어요(`active`, `sort_order`). UI와 insert 정책만 추가하면 돼요.
 - **이모티콘**: `public/characters/expressions/manifest.json`의 감정 id를 그대로 쓰면 돼요.
+
+## 오늘의 포춘쿠키 메시지 관리
+- 메시지 목록은 Supabase **Table Editor → `fortune_messages`** 에 있어요 (처음 70개: 응원 25 · 명언 21 · 조언 24).
+- 추가: 새 행을 넣고 `category`를 `cheer`(응원) / `quote`(명언) / `advice`(조언) 중 하나로 정해요. 문장은 4~80자예요.
+- 빼기: 지우지 말고 `active`를 `false`로 바꿔요. 이미 뽑은 결과(`daily_fortunes`)에는 당시 문장이 그대로 남아요.
+- 추첨은 서버 함수 `draw_fortune()`이 해요: 한 사람당 하루 1개(KST), 같은 날 다시 불러도 같은 결과, 그날 상대가 받은 문장과 최근 30일 내가 받은 문장은 가능한 한 피해요.
+
+## 오늘의 명언 함께 고치기
+- 오늘의 명언은 하루 하나이고, 둘 중 누구든 오늘 것을 고칠 수 있어요 (지난 날짜는 둘 다 읽기만).
+- 최초 작성자와 마지막 수정자를 따로 기록해요. 둘이 거의 동시에 고치면 나중 저장이 앞의 수정을 덮지 않고, 최신 문장을 보여 준 뒤 다시 저장할지 물어봐요.

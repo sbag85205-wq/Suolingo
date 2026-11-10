@@ -8,8 +8,15 @@ export type Goal = {
   id: string; owner_id: string; title: string; active: boolean; sort_order: number;
   start_date: string; archived_at: string | null;
 };
+/** 오늘의 명언 — one per couple per day; either of us can edit today's. */
 export type DailyMessage = {
-  id: string; date: string; author_id: string; content: string; created_at: string; updated_at: string;
+  id: string; date: string; author_id: string; last_editor_id: string | null; version: number;
+  content: string; created_at: string; updated_at: string;
+};
+/** 오늘의 포춘쿠키 — one per person per day, drawn on the server. */
+export type FortuneCategory = 'cheer' | 'quote' | 'advice';
+export type DailyFortune = {
+  id: string; profile_id: string; fortune_date: string; message_text: string; category: FortuneCategory; created_at: string;
 };
 /** goal_title = the routine's name when the record was written. */
 export type DailyCheck = { id: string; goal_id: string; owner_id: string; date: string; completed: boolean; goal_title: string | null };
@@ -92,23 +99,32 @@ export async function loadCouple(): Promise<Couple | null> {
 }
 
 export async function loadRange(from: string, to: string) {
-  const [msgs, checks, notes] = await Promise.all([
+  const [msgs, checks, notes, fortunes] = await Promise.all([
     supabase.from('daily_messages').select('*').gte('date', from).lte('date', to),
     supabase.from('daily_checks').select('id, goal_id, owner_id, date, completed, goal_title').gte('date', from).lte('date', to),
     supabase.from('daily_notes').select('id, owner_id, goal_id, goal_title, date, content, updated_at').gte('date', from).lte('date', to),
+    supabase.from('daily_fortunes').select('id, profile_id, fortune_date, message_text, category, created_at').gte('fortune_date', from).lte('fortune_date', to),
   ]);
   return {
     messages: check(msgs) as DailyMessage[],
     checks: check(checks) as DailyCheck[],
     notes: check(notes) as DailyNote[],
+    fortunes: check(fortunes) as DailyFortune[],
   };
 }
 export type RangeData = Awaited<ReturnType<typeof loadRange>>;
 
-export async function postMessage(content: string): Promise<DailyMessage> {
-  const res = await supabase.rpc('post_message', { p_content: content });
-  if (res.error) throw new Error(res.error.message.includes('taken') ? 'taken' : res.error.message);
+/** Write/edit today's 명언. expectedVersion = version the edit started from (0 = none yet).
+ *  Throws Error('conflict') if the other person saved in between (nothing is overwritten). */
+export async function postMessage(content: string, expectedVersion: number): Promise<DailyMessage> {
+  const res = await supabase.rpc('post_message', { p_content: content, p_expected_version: expectedVersion });
+  if (res.error) throw new Error(res.error.message.includes('conflict') ? 'conflict' : res.error.message);
   return res.data;
+}
+
+/** Open today's fortune cookie (server picks; calling again returns the same one). */
+export async function drawFortune(): Promise<DailyFortune> {
+  return check(await supabase.rpc('draw_fortune')) as DailyFortune;
 }
 
 /** Save today's 한줄평 for one routine (empty text clears it). */

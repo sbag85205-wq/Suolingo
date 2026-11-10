@@ -88,13 +88,15 @@ begin
   if (select count(*) from public.daily_messages) <> 1 then raise exception 'FAIL: partner cannot read message'; end if;
   report := array_append(report, 'PASS partner can read the message');
   begin
-    perform public.post_message('두 번째');
+    perform public.post_message('두 번째', 0);
     raise exception 'FAIL: second message on the same day';
   exception when others then
-    if sqlerrm not like '%taken%' then raise; end if;
-    report := array_append(report, 'PASS only one message per day');
+    if sqlerrm not like '%conflict%' then raise; end if;
+    report := array_append(report, 'PASS only one 명언 per day');
   end;
-  update public.daily_messages set content = 'hacked';
+  perform public.post_message('함께 고친 명언', 1);
+  if (select content from public.daily_messages) <> '함께 고친 명언' then raise exception 'FAIL: partner cannot co-edit today''s 명언'; end if;
+  report := array_append(report, 'PASS partner can co-edit today''s 명언');
   update public.daily_checks set completed = false;
   update public.daily_notes set content = 'hacked';
   delete from public.daily_notes;
@@ -111,14 +113,14 @@ begin
   exception when insufficient_privilege then null;
   end;
   perform set_config('role', 'service_role', true);
-  if (select content from public.daily_messages) <> '첫 한마디'
+  if (select content from public.daily_messages) <> '함께 고친 명언'
      or not (select completed from public.daily_checks)
      or (select nickname from public.profiles where slot = 1) <> '테스트1'
      or (select content from public.daily_notes) is distinct from '푸시업 3개!'
      or exists (select 1 from public.goals where title = '해킹') then
     raise exception 'FAIL: partner modified the other person''s data';
   end if;
-  report := array_append(report, 'PASS partner cannot edit/delete the other person''s message, check, note, profile or goal');
+  report := array_append(report, 'PASS partner cannot delete the 명언 or edit the other person''s check, note, profile or goal');
 
   ---------------------------------------------------------------- recovery
   perform public.gate_recover(u4, 'test-hash-1', 'test-hash-1b');

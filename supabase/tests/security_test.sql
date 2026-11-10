@@ -54,18 +54,35 @@ set role anon;
 select pg_temp.expect_error($$select * from public.profiles$$, 'permission denied');
 reset role;
 
--- 4. one 한마디 per day; only the author edits it
+-- 4. one shared 오늘의 명언 per day; either of us can edit today's; stale edits never overwrite
 select pg_temp.as_user('00000000-0000-0000-0000-000000000001');
-select pg_temp.expect((public.post_message('  오늘도 한 걸음씩!  ')).content = '오늘도 한 걸음씩!', 'u1 writes today''s message (trimmed)');
-select pg_temp.expect((public.post_message('수정했어')).content = '수정했어', 'u1 edits own message');
+select pg_temp.expect((public.post_message('  오늘도 한 걸음씩!  ', 0)).content = '오늘도 한 걸음씩!', 'u1 writes today''s 명언 (trimmed)');
+select pg_temp.expect((select version = 1 and author_id = last_editor_id from public.daily_messages), 'new 명언: version 1, author = last editor');
+select pg_temp.expect_error($$select public.post_message('두 번째 명언', 0)$$, 'conflict');
+select pg_temp.expect((select count(*) from public.daily_messages) = 1, 'still one 명언 per day');
 select pg_temp.expect_error($$insert into public.daily_messages (couple_id, author_id, content, date) select couple_id, id, 'past', '2020-01-01' from public.profiles where slot = 1$$, 'permission denied');
 select pg_temp.as_user('00000000-0000-0000-0000-000000000002');
-select pg_temp.expect_error($$select public.post_message('나도 쓸래')$$, 'taken');
-update public.daily_messages set content = 'hacked';
-select pg_temp.expect((select content from public.daily_messages where date = public.kst_today()) = '수정했어', 'u2 cannot edit u1''s message');
-select pg_temp.expect_error($$update public.daily_messages set author_id = public.my_profile_id()$$, 'permission denied');
+select pg_temp.expect((public.post_message('같이 고친 명언', 1)).content = '같이 고친 명언', 'u2 (not the author) edits today''s 명언');
+select pg_temp.expect((select version = 2 and author_id <> last_editor_id and last_editor_id = public.my_profile_id() from public.daily_messages),
+                      'author kept, last editor = u2, version 2');
+select pg_temp.as_user('00000000-0000-0000-0000-000000000001');
+select pg_temp.expect_error($$select public.post_message('옛 버전에서 고침', 1)$$, 'conflict');
+select pg_temp.expect((select content from public.daily_messages) = '같이 고친 명언', 'stale edit does not overwrite the newer one');
+select pg_temp.expect((public.post_message('수정했어', 2)).content = '수정했어', 'u1 edits again from the latest version');
+select pg_temp.expect_error($$update public.daily_messages set author_id = gen_random_uuid()$$, 'permission denied');
+select pg_temp.expect_error($$update public.daily_messages set last_editor_id = null$$, 'permission denied');
+select pg_temp.expect_error($$update public.daily_messages set version = 99$$, 'permission denied');
 select pg_temp.expect_error($$delete from public.daily_messages$$, 'permission denied');
-select pg_temp.expect((select count(*) from public.daily_messages) = 1, 'u2 can read the message');
+select pg_temp.as_user('00000000-0000-0000-0000-000000000002');
+select pg_temp.expect((select count(*) from public.daily_messages) = 1, 'u2 can read the 명언');
+select pg_temp.expect((public.post_message('옛 앱 방식')).content = '옛 앱 방식', 'legacy call (no version) still works for either of us');
+select pg_temp.as_user('00000000-0000-0000-0000-000000000003');
+update public.daily_messages set content = 'stranger';
+select pg_temp.expect_error($$select public.post_message('x', 4)$$, 'not_member');
+reset role;
+select pg_temp.expect((select content from public.daily_messages) = '옛 앱 방식', 'stranger cannot edit the 명언');
+select pg_temp.as_user('00000000-0000-0000-0000-000000000001');
+select public.post_message('수정했어', (select version from public.daily_messages));
 reset role;
 
 -- 5. checks: only my goal, only today, no duplicates
@@ -198,6 +215,38 @@ select pg_temp.expect((public.save_note('예전 앱에서 저장')).goal_id = (s
 select public.add_goal('루틴 ' || g) from generate_series(1, 17) g;
 select pg_temp.expect((select count(*) from public.goals where owner_id = public.my_profile_id()) = 20, '20 routines allowed');
 select pg_temp.expect_error($$select public.add_goal('21번째')$$, 'too_many_routines');
+reset role;
+
+-- 6d. 오늘의 포춘쿠키: one per person per day, drawn on the server, read-only for everyone
+select pg_temp.expect((select count(*) from public.fortune_messages where active) >= 60, 'fortune pool has 60+ messages');
+select pg_temp.expect((select count(distinct category) from public.fortune_messages) = 3
+                      and (select min(c) from (select count(*) c from public.fortune_messages group by category) x) >= 20, 'cheer/quote/advice, 20+ each');
+select pg_temp.as_user('00000000-0000-0000-0000-000000000001');
+select pg_temp.expect_error($$select * from public.fortune_messages$$, 'permission denied');
+select pg_temp.expect((public.draw_fortune()).profile_id = public.my_profile_id(), 'u1 draws a cookie');
+select pg_temp.expect((public.draw_fortune()).id = (select id from public.daily_fortunes where profile_id = public.my_profile_id()), 'drawing again returns the SAME cookie');
+select public.draw_fortune() from generate_series(1, 5);
+select pg_temp.expect((select count(*) from public.daily_fortunes where profile_id = public.my_profile_id()) = 1, 'repeated draws: still one cookie today');
+select pg_temp.expect_error($$insert into public.daily_fortunes (couple_id, profile_id, message_text, category) select couple_id, id, 'x', 'cheer' from public.profiles where slot = 1$$, 'permission denied');
+select pg_temp.expect_error($$update public.daily_fortunes set message_text = 'better luck'$$, 'permission denied');
+select pg_temp.expect_error($$delete from public.daily_fortunes$$, 'permission denied');
+select pg_temp.as_user('00000000-0000-0000-0000-000000000002');
+select pg_temp.expect((select count(*) from public.daily_fortunes) = 1, 'partner sees my cookie; their own chance is untouched');
+select pg_temp.expect((public.draw_fortune()).profile_id = public.my_profile_id(), 'u2 draws their own cookie');
+select pg_temp.expect((select count(distinct message_id) from public.daily_fortunes where fortune_date = public.kst_today()) = 2, 'the two of us got different messages today');
+select pg_temp.as_user('00000000-0000-0000-0000-000000000003');
+select pg_temp.expect((select count(*) from public.daily_fortunes) = 0, 'stranger sees no cookies');
+select pg_temp.expect_error($$select public.draw_fortune()$$, 'not_member');
+reset role;
+set role anon;
+select pg_temp.expect_error($$select public.draw_fortune()$$, 'permission denied');
+reset role;
+-- next KST day: yesterday's cookie stays, a new one can be drawn; recent messages are avoided
+update public.daily_fortunes set fortune_date = public.kst_today() - 1 where profile_id = (select id from public.profiles where slot = 1);
+select pg_temp.as_user('00000000-0000-0000-0000-000000000001');
+select pg_temp.expect((public.draw_fortune()).fortune_date = public.kst_today(), 'next day: a new cookie');
+select pg_temp.expect((select count(*) from public.daily_fortunes where profile_id = public.my_profile_id()) = 2, 'yesterday''s cookie is kept');
+select pg_temp.expect((select count(distinct message_id) from public.daily_fortunes where profile_id = public.my_profile_id()) = 2, 'new day: not yesterday''s message again');
 reset role;
 
 -- 7. recovery: code moves u1 to a new device and is rotated

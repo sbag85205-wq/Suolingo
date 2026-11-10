@@ -145,6 +145,7 @@ export function Records({ couple, today }: { couple: Couple; today: string }) {
                 <p className="record-label">오늘의 명언</p>
                 {dayMessage ? (
                   <PastQuote message={dayMessage} author={people.find((p) => p.id === dayMessage.author_id) ?? null}
+                    editor={people.find((p) => p.id === dayMessage.last_editor_id) ?? null}
                     mine={dayMessage.author_id === me.id} />
                 ) : (
                   <p className="muted small">이날은 남긴 명언이 없어.</p>
@@ -197,7 +198,7 @@ export function Records({ couple, today }: { couple: Couple; today: string }) {
 }
 
 /** Read-only 명언 for any past (or today's) date: author character + nickname + date written. */
-function PastQuote({ message, author, mine }: { message: DailyMessage; author: Profile | null; mine: boolean }) {
+function PastQuote({ message, author, editor, mine }: { message: DailyMessage; author: Profile | null; editor: Profile | null; mine: boolean }) {
   return (
     <div className="past-quote">
       <div className="quote-head">
@@ -206,11 +207,13 @@ function PastQuote({ message, author, mine }: { message: DailyMessage; author: P
           <b className="who-name">{author?.nickname ?? '알 수 없음'}{mine && <em> · 나</em>}</b>
           <small className="muted">
             <time dateTime={message.date}>{formatShort(message.date)}</time> · {formatTime(message.created_at)} 작성
-            {message.updated_at !== message.created_at && ' · 수정됨'}
           </small>
         </div>
       </div>
       <blockquote className="past-quote-text">{message.content}</blockquote>
+      {message.version > 1 && (
+        <p className="quote-edited">마지막 수정 · {editor?.nickname ?? '알 수 없음'} · {formatTime(message.updated_at)}</p>
+      )}
     </div>
   );
 }

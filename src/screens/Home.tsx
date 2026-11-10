@@ -3,6 +3,7 @@ import { COPY, LOGO_TEXT, personColor, stickerSrc } from '../config';
 import { Mascot } from '../components/Mascot';
 import { Avatar } from '../components/Avatar';
 import { RoutineCard } from '../components/RoutineCard';
+import { FortuneSection } from '../components/Fortune';
 import { formatLong, formatTime, weekOf } from '../lib/date';
 import { useLive } from '../lib/live';
 import { loadRange, postMessage, type Couple, type DailyMessage, type Profile } from '../lib/api';
@@ -40,6 +41,8 @@ export function Home({ couple, today }: { couple: Couple; today: string }) {
         <div className="section-head"><h2 id="h-msg">오늘의 명언</h2></div>
         <TodayMessage couple={couple} message={message} loading={!range.data} onSaved={range.reload} />
       </section>
+
+      <FortuneSection couple={couple} today={today} fortunes={range.data?.fortunes} loading={!range.data} reload={range.reload} />
 
       <section className="section" aria-labelledby="h-goal">
         <div className="section-head">
@@ -93,26 +96,42 @@ function TodayMessage({ couple, message, loading, onSaved }: {
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
+  const [base, setBase] = useState(0);            // version the edit started from (0 = none yet)
+  const [conflict, setConflict] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
   if (loading) return <div className="card quote-card"><p className="muted small">불러오는 중…</p></div>;
 
-  const mine = message?.author_id === couple.me.id;
-  const author = message ? (mine ? couple.me : couple.partner) : couple.me;
+  const who = (id: string | null | undefined) => (id === couple.me.id ? couple.me : id === couple.partner?.id ? couple.partner : null);
+  const author = message ? who(message.author_id) : couple.me;
+  const editor = message ? who(message.last_editor_id) : null;
+  const edited = !!message && message.version > 1;
+
+  const startEdit = () => {
+    setDraft(message?.content ?? '');
+    setBase(message?.version ?? 0);
+    setConflict(false);
+    setError('');
+    setEditing(true);
+  };
 
   const save = async () => {
     if (!draft.trim()) return;
     setBusy(true);
     setError('');
+    // after a conflict the person has seen the newer text, so save on top of it
+    const expected = conflict ? (message?.version ?? 0) : base;
     try {
-      await postMessage(draft);
+      await postMessage(draft, expected);
       setEditing(false);
+      setConflict(false);
     } catch (e) {
-      setError(e instanceof Error && e.message === 'taken'
-        ? '방금 상대방이 먼저 명언을 남겼어요. 오늘은 그 명언을 읽어 볼까요?'
-        : '저장하지 못했어요. 다시 시도해 주세요.');
-      setEditing(false);
+      if (e instanceof Error && e.message === 'conflict') {
+        setConflict(true);
+      } else {
+        setError('저장하지 못했어요. 다시 시도해 주세요.');
+      }
     } finally {
       setBusy(false);
       await onSaved();
@@ -122,15 +141,23 @@ function TodayMessage({ couple, message, loading, onSaved }: {
   if (editing) {
     return (
       <div className="card quote-card stack">
+        {conflict && message && (
+          <div className="conflict-note" role="alert">
+            <b>{who(message.last_editor_id)?.nickname ?? '상대방'}</b>이(가) 방금 명언을 고쳤어요.
+            <p className="conflict-text">{message.content}</p>
+            <span className="muted small">내 문장으로 바꾸려면 다시 저장을 눌러 주세요.</span>
+          </div>
+        )}
         <textarea value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={200} rows={3} autoFocus
           placeholder="오늘의 명언을 적어 줘. 예) 오늘도 포기하지 말고 한 걸음씩!" aria-label="오늘의 명언" />
         <div className="row end">
           <small className="muted grow">{draft.length}/200</small>
           <button className="btn ghost small" onClick={() => setEditing(false)} disabled={busy}>취소</button>
           <button className="btn primary small" onClick={save} disabled={busy || !draft.trim()}>
-            {busy ? '저장 중…' : mine ? '수정' : '남기기'}
+            {busy ? '저장 중…' : message || conflict ? '저장' : '남기기'}
           </button>
         </div>
+        {error && <p className="error">{error}</p>}
       </div>
     );
   }
@@ -138,7 +165,7 @@ function TodayMessage({ couple, message, loading, onSaved }: {
   if (!message) {
     return (
       <>
-        <button className="card quote-empty" onClick={() => { setDraft(''); setEditing(true); }}>
+        <button className="card quote-empty" onClick={startEdit}>
           <Avatar id={couple.me.avatar_id} size={40} />
           <span className="grow">{COPY.emptyMessage}</span>
           <span className="pill">남기기</span>
@@ -154,16 +181,16 @@ function TodayMessage({ couple, message, loading, onSaved }: {
         <Avatar id={author?.avatar_id} size={40} alt="" />
         <div className="grow">
           <b className="who-name">{author?.nickname}</b>
-          <small className="muted">
-            {formatTime(message.created_at)}{message.updated_at !== message.created_at && ' · 수정됨'}
-          </small>
+          <small className="muted">{formatTime(message.created_at)} 작성</small>
         </div>
-        {mine && (
-          <button className="text-btn" onClick={() => { setDraft(message.content); setEditing(true); }}>수정</button>
-        )}
+        <button className="text-btn" onClick={startEdit}>수정</button>
       </div>
       <p className="quote-text">{message.content}</p>
-      {error && <p className="error">{error}</p>}
+      {edited && (
+        <p className="quote-edited">
+          마지막 수정 · {editor?.nickname ?? '알 수 없음'} · {formatTime(message.updated_at)}
+        </p>
+      )}
     </div>
   );
 }

@@ -15,7 +15,7 @@ export function notifyChange() {
 
 export function startRealtime(): () => void {
   const channel = supabase.channel('suolingo-db');
-  for (const table of ['profiles', 'goals', 'daily_messages', 'daily_checks', 'daily_notes']) {
+  for (const table of ['profiles', 'goals', 'daily_messages', 'daily_checks', 'daily_notes', 'daily_fortunes']) {
     channel.on('postgres_changes', { event: '*', schema: 'public', table }, notifyChange);
   }
   channel.subscribe((status) => {
