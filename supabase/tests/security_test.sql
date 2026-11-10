@@ -242,12 +242,51 @@ reset role;
 set role anon;
 select pg_temp.expect_error($$select public.draw_fortune()$$, 'permission denied');
 reset role;
+-- 6e. three draws a day + choosing one (u1 already has draw #1 from draw_fortune above)
+select pg_temp.as_user('00000000-0000-0000-0000-000000000001');
+select pg_temp.expect((select count(*) from public.fortune_draws where profile_id = public.my_profile_id()) = 1
+                      and (select selected_draw_id is not null from public.daily_fortunes where profile_id = public.my_profile_id()), 'first draw is auto-selected');
+select pg_temp.expect((public.draw_fortune_more()).draw_number = 2, 'second draw');
+select pg_temp.expect((select message_text from public.daily_fortunes where profile_id = public.my_profile_id())
+                      = (select message_text from public.fortune_draws where profile_id = public.my_profile_id() and draw_number = 1), 'second draw does not change the selection');
+select pg_temp.expect((public.draw_fortune_more()).draw_number = 3, 'third draw');
+select pg_temp.expect_error($$select public.draw_fortune_more()$$, 'no_draws_left');
+select pg_temp.expect((select count(*) from public.fortune_draws where profile_id = public.my_profile_id()) = 3, 'never more than 3 a day');
+select pg_temp.expect((select count(distinct message_text) from public.fortune_draws where profile_id = public.my_profile_id()) = 3, 'three different phrases');
+select pg_temp.expect((select bool_and(category in ('quote', 'advice')) from public.fortune_draws where draw_number > 1), 'new draws only 조언/명언');
+select pg_temp.expect((public.select_fortune((select id from public.fortune_draws where profile_id = public.my_profile_id() and draw_number = 3))).message_text
+                      = (select message_text from public.fortune_draws where profile_id = public.my_profile_id() and draw_number = 3), 'select draw #3');
+select pg_temp.expect((public.select_fortune((select id from public.fortune_draws where profile_id = public.my_profile_id() and draw_number = 1))).selected_draw_id
+                      = (select id from public.fortune_draws where profile_id = public.my_profile_id() and draw_number = 1), 'change back to draw #1');
+select pg_temp.expect((select count(*) from public.fortune_draws where profile_id = public.my_profile_id()) = 3, 'changing the choice costs no draw');
+select pg_temp.expect_error($$select public.select_fortune(gen_random_uuid())$$, 'not_your_draw_today');
+select pg_temp.expect_error($$insert into public.fortune_draws (daily_fortune_id, couple_id, profile_id, fortune_date, draw_number, message_text, category)
+                              select id, couple_id, profile_id, fortune_date, 4, 'x', 'quote' from public.daily_fortunes limit 1$$, 'permission denied');
+select pg_temp.expect_error($$delete from public.fortune_draws$$, 'permission denied');
+select pg_temp.expect_error($$update public.daily_fortunes set selected_draw_id = null$$, 'permission denied');
+select pg_temp.expect_error($$select public._draw_next_fortune(public.my_profile_id(), public.my_couple_id())$$, 'permission denied');
+select pg_temp.as_user('00000000-0000-0000-0000-000000000002');
+select pg_temp.expect((select count(*) from public.fortune_draws where profile_id <> public.my_profile_id()) = 3, 'partner can see my draws (read-only)');
+select pg_temp.expect_error($$select public.select_fortune((select id from public.fortune_draws where profile_id <> public.my_profile_id() and draw_number = 2))$$, 'not_your_draw_today');
+select pg_temp.expect((select count(*) from public.fortune_draws where profile_id = public.my_profile_id()) = 1, 'partner''s own count is independent (still 1)');
+select pg_temp.expect((public.draw_fortune_more()).draw_number = 2, 'partner draws their own 2nd');
+reset role;
+-- a draw from an earlier day cannot be selected
+update public.fortune_draws set fortune_date = fortune_date - 1 where profile_id = (select id from public.profiles where slot = 1) and draw_number = 2;
+select pg_temp.as_user('00000000-0000-0000-0000-000000000001');
+select pg_temp.expect_error($$select public.select_fortune((select id from public.fortune_draws where profile_id = public.my_profile_id() and draw_number = 2))$$, 'not_your_draw_today');
+reset role;
+update public.fortune_draws set fortune_date = fortune_date + 1 where profile_id = (select id from public.profiles where slot = 1) and draw_number = 2;
+
 -- next KST day: yesterday's cookie stays, a new one can be drawn; recent messages are avoided
 update public.daily_fortunes set fortune_date = public.kst_today() - 1 where profile_id = (select id from public.profiles where slot = 1);
+update public.fortune_draws set fortune_date = public.kst_today() - 1 where profile_id = (select id from public.profiles where slot = 1);
 select pg_temp.as_user('00000000-0000-0000-0000-000000000001');
 select pg_temp.expect((public.draw_fortune()).fortune_date = public.kst_today(), 'next day: a new cookie');
 select pg_temp.expect((select count(*) from public.daily_fortunes where profile_id = public.my_profile_id()) = 2, 'yesterday''s cookie is kept');
 select pg_temp.expect((select count(distinct message_id) from public.daily_fortunes where profile_id = public.my_profile_id()) = 2, 'new day: not yesterday''s message again');
+select pg_temp.expect((select count(*) from public.fortune_draws where profile_id = public.my_profile_id() and fortune_date = public.kst_today()) = 1, 'new day: 3 new chances (1 used)');
+select pg_temp.expect((select count(*) from public.fortune_draws where profile_id = public.my_profile_id() and fortune_date < public.kst_today()) = 3, 'yesterday''s 3 draws kept');
 reset role;
 
 -- 7. recovery: code moves u1 to a new device and is rotated

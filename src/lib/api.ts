@@ -13,11 +13,18 @@ export type DailyMessage = {
   id: string; date: string; author_id: string; last_editor_id: string | null; version: number;
   content: string; created_at: string; updated_at: string;
 };
-/** 오늘의 포춘쿠키 — one per person per day, drawn on the server. */
+/** 오늘의 포춘쿠키 — one row per person per day holding the SELECTED phrase (message_text/category). */
 export type FortuneCategory = 'cheer' | 'quote' | 'advice';
 export type DailyFortune = {
-  id: string; profile_id: string; fortune_date: string; message_text: string; category: FortuneCategory; created_at: string;
+  id: string; profile_id: string; fortune_date: string; selected_draw_id: string | null;
+  message_text: string; category: FortuneCategory; created_at: string;
 };
+/** One of up to 3 cookies a person opened that day. */
+export type FortuneDraw = {
+  id: string; daily_fortune_id: string; profile_id: string; fortune_date: string; draw_number: 1 | 2 | 3;
+  message_text: string; category: FortuneCategory; created_at: string;
+};
+export const MAX_DRAWS = 3;
 /** goal_title = the routine's name when the record was written. */
 export type DailyCheck = { id: string; goal_id: string; owner_id: string; date: string; completed: boolean; goal_title: string | null };
 /** 루틴 한줄평 — one per routine per day (goal_id null = legacy one-per-person note), separate from
@@ -99,17 +106,19 @@ export async function loadCouple(): Promise<Couple | null> {
 }
 
 export async function loadRange(from: string, to: string) {
-  const [msgs, checks, notes, fortunes] = await Promise.all([
+  const [msgs, checks, notes, fortunes, draws] = await Promise.all([
     supabase.from('daily_messages').select('*').gte('date', from).lte('date', to),
     supabase.from('daily_checks').select('id, goal_id, owner_id, date, completed, goal_title').gte('date', from).lte('date', to),
     supabase.from('daily_notes').select('id, owner_id, goal_id, goal_title, date, content, updated_at').gte('date', from).lte('date', to),
-    supabase.from('daily_fortunes').select('id, profile_id, fortune_date, message_text, category, created_at').gte('fortune_date', from).lte('fortune_date', to),
+    supabase.from('daily_fortunes').select('id, profile_id, fortune_date, selected_draw_id, message_text, category, created_at').gte('fortune_date', from).lte('fortune_date', to),
+    supabase.from('fortune_draws').select('id, daily_fortune_id, profile_id, fortune_date, draw_number, message_text, category, created_at').gte('fortune_date', from).lte('fortune_date', to).order('draw_number'),
   ]);
   return {
     messages: check(msgs) as DailyMessage[],
     checks: check(checks) as DailyCheck[],
     notes: check(notes) as DailyNote[],
     fortunes: check(fortunes) as DailyFortune[],
+    draws: check(draws) as FortuneDraw[],
   };
 }
 export type RangeData = Awaited<ReturnType<typeof loadRange>>;
@@ -122,9 +131,17 @@ export async function postMessage(content: string, expectedVersion: number): Pro
   return res.data;
 }
 
-/** Open today's fortune cookie (server picks; calling again returns the same one). */
-export async function drawFortune(): Promise<DailyFortune> {
-  return check(await supabase.rpc('draw_fortune')) as DailyFortune;
+/** Open one more cookie today (server picks; max 3 a day, the 1st is auto-selected).
+ *  Throws Error('no_draws_left') after 3. */
+export async function drawFortuneMore(): Promise<FortuneDraw> {
+  const res = await supabase.rpc('draw_fortune_more');
+  if (res.error) throw new Error(res.error.message.includes('no_draws_left') ? 'no_draws_left' : res.error.message);
+  return res.data as FortuneDraw;
+}
+
+/** Make one of today's own draws the day's cookie (costs no draw). */
+export async function selectFortune(drawId: string): Promise<DailyFortune> {
+  return check(await supabase.rpc('select_fortune', { p_draw_id: drawId })) as DailyFortune;
 }
 
 /** Save today's 한줄평 for one routine (empty text clears it). */

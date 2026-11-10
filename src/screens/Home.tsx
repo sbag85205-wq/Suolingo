@@ -42,7 +42,7 @@ export function Home({ couple, today }: { couple: Couple; today: string }) {
         <TodayMessage couple={couple} message={message} loading={!range.data} onSaved={range.reload} />
       </section>
 
-      <FortuneSection couple={couple} today={today} fortunes={range.data?.fortunes} loading={!range.data} reload={range.reload} />
+      <FortuneSection couple={couple} today={today} fortunes={range.data?.fortunes} draws={range.data?.draws} loading={!range.data} reload={range.reload} />
 
       <section className="section" aria-labelledby="h-goal">
         <div className="section-head">

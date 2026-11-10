@@ -242,6 +242,38 @@ textarea { resize: none; line-height: 1.5; }
 .fortune-draw { width: 100%; }
 .fortune-done { font-size: 11px; color: var(--muted); word-break: keep-all; line-height: 1.4; }
 @media (max-width: 340px) { .fortune-grid { grid-template-columns: 1fr; } }
+.fortune-actions { align-self: stretch; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.fortune-left { font-size: 12px; color: var(--muted); }
+.fortune-more { width: 100%; min-height: 36px; border-color: var(--line-strong); color: var(--ink-2); }
+.fortune-rechoose { min-height: 28px; padding: 2px 6px; font-size: 12px; text-decoration: underline; text-underline-offset: 3px; }
+
+/* 포춘쿠키 고르기 (bottom sheet) */
+.chooser-backdrop {
+  position: fixed; inset: 0; z-index: 30; display: flex; align-items: flex-end; justify-content: center;
+  background: rgba(58, 50, 40, 0.32); animation: fade-in 0.2s ease-out;
+}
+.chooser {
+  width: 100%; max-width: 480px; max-height: 88dvh; overflow-y: auto; outline: none;
+  background: var(--bg); border-radius: 22px 22px 0 0; text-align: left;
+  padding: 20px 18px calc(18px + var(--safe-b)); display: flex; flex-direction: column; gap: 14px;
+  box-shadow: 0 -8px 30px rgba(60, 50, 40, 0.12); animation: sheet-up 0.28s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+.chooser h3 { margin: 0; font-size: 17px; font-weight: 750; text-align: center; }
+.choices { display: flex; flex-direction: column; gap: 10px; }
+.choice {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 4px; width: 100%; text-align: left;
+  padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+.choice.on { border-color: var(--green); background: var(--green-soft); box-shadow: 0 0 0 2px var(--green-soft); }
+.choice-head { display: flex; align-items: center; justify-content: space-between; width: 100%; font-size: 12px; color: var(--muted); font-weight: 600; }
+.choice-head em { font-style: normal; font-size: 11px; color: var(--green-strong); }
+.choice .fortune-cat::before, .choice .fortune-cat::after { display: none; }
+.choice-text { font-size: 15.5px; line-height: 1.5; color: var(--ink); word-break: keep-all; }
+.chooser-actions { display: grid; grid-template-columns: 1fr 1.4fr; gap: 8px; }
+@keyframes sheet-up { from { transform: translateY(40px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+@media (min-width: 520px) { .chooser-backdrop { align-items: center; } .chooser { border-radius: 22px; } }
 
 /* Weekly Goal */
 .goal-list { list-style: none; margin: 0; padding: 6px 16px; }
@@ -439,6 +471,6 @@ textarea { resize: none; line-height: 1.5; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .bob, .day-dot.done, .check-btn.done .box, .cheer img, .tick.done, .cookie.shake svg, .fortune-note.reveal { animation: none; }
+  .bob, .day-dot.done, .check-btn.done .box, .cheer img, .tick.done, .cookie.shake svg, .fortune-note.reveal, .chooser, .chooser-backdrop { animation: none; }
   .cookie .half, .cookie .paper, .cookie .crack, .cookie .tab { transition: none; }
 }

@@ -1,6 +1,6 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Avatar } from './Avatar';
-import { drawFortune, type Couple, type DailyFortune, type FortuneCategory, type Profile } from '../lib/api';
+import { drawFortuneMore, MAX_DRAWS, selectFortune, type Couple, type DailyFortune, type FortuneCategory, type FortuneDraw, type Profile } from '../lib/api';
 
 // 'cheer' is no longer drawn, but cookies opened before keep their label.
 const CATEGORY: Record<FortuneCategory, string> = { cheer: '응원', quote: '명언', advice: '조언' };
@@ -51,19 +51,22 @@ export function FortuneCookie({ open, shaking }: { open: boolean; shaking: boole
   );
 }
 
-/** "오늘의 포춘쿠키" — one cookie each, side by side. */
-export function FortuneSection({ couple, today, fortunes, loading, reload }: {
-  couple: Couple; today: string; fortunes: DailyFortune[] | undefined; loading: boolean; reload: () => Promise<void>;
+/** "오늘의 포춘쿠키" — one card each, side by side. Up to 3 cookies a day; the chosen one is shown. */
+export function FortuneSection({ couple, today, fortunes, draws, loading, reload }: {
+  couple: Couple; today: string; fortunes: DailyFortune[] | undefined; draws: FortuneDraw[] | undefined;
+  loading: boolean; reload: () => Promise<void>;
 }) {
-  const of = (p: Profile) => fortunes?.find((f) => f.profile_id === p.id && f.fortune_date === today);
+  const dayOf = (p: Profile) => fortunes?.find((f) => f.profile_id === p.id && f.fortune_date === today);
+  const drawsOf = (p: Profile) =>
+    (draws ?? []).filter((d) => d.profile_id === p.id && d.fortune_date === today).sort((a, b) => a.draw_number - b.draw_number);
   return (
     <section className="section" aria-labelledby="h-fortune">
-      <div className="section-head"><h2 id="h-fortune">오늘의 포춘쿠키</h2><span className="section-sub">하루에 하나씩</span></div>
+      <div className="section-head"><h2 id="h-fortune">오늘의 포춘쿠키</h2><span className="section-sub">하루 {MAX_DRAWS}번까지</span></div>
       <div className="fortune-grid">
-        {/* keyed by day: at KST midnight both cookies close again */}
-        <FortuneCard key={`${couple.me.id}-${today}`} person={couple.me} isMe fortune={of(couple.me)} loading={loading} reload={reload} />
+        {/* keyed by day: at KST midnight both cards start over with fresh chances */}
+        <FortuneCard key={`${couple.me.id}-${today}`} person={couple.me} isMe day={dayOf(couple.me)} draws={drawsOf(couple.me)} loading={loading} reload={reload} />
         {couple.partner ? (
-          <FortuneCard key={`${couple.partner.id}-${today}`} person={couple.partner} isMe={false} fortune={of(couple.partner)} loading={loading} reload={reload} />
+          <FortuneCard key={`${couple.partner.id}-${today}`} person={couple.partner} isMe={false} day={dayOf(couple.partner)} draws={drawsOf(couple.partner)} loading={loading} reload={reload} />
         ) : (
           <div className="fortune-card waiting"><p className="muted small">상대방이 들어오면<br />같이 뽑을 수 있어요</p></div>
         )}
@@ -74,31 +77,42 @@ export function FortuneSection({ couple, today, fortunes, loading, reload }: {
 
 type Phase = 'idle' | 'shaking' | 'opening' | 'revealed';
 
-function FortuneCard({ person, isMe, fortune, loading, reload }: {
-  person: Profile; isMe: boolean; fortune: DailyFortune | undefined; loading: boolean; reload: () => Promise<void>;
+function FortuneCard({ person, isMe, day, draws, loading, reload }: {
+  person: Profile; isMe: boolean; day: DailyFortune | undefined; draws: FortuneDraw[];
+  loading: boolean; reload: () => Promise<void>;
 }) {
   const [phase, setPhase] = useState<Phase>('idle');
-  const [drawn, setDrawn] = useState<DailyFortune | null>(null);
+  const [fresh, setFresh] = useState<FortuneDraw | null>(null);   // just opened, before the reload lands
+  const [chooser, setChooser] = useState(false);
   const [error, setError] = useState('');
-  const shown = drawn ?? fortune ?? null;            // a saved result (just drawn, or loaded)
-  const open = phase === 'opening' || phase === 'revealed' || (phase === 'idle' && !!shown);
+
+  const all = fresh && !draws.some((d) => d.id === fresh.id) ? [...draws, fresh] : draws;
+  const used = all.length;
+  const left = Math.max(0, MAX_DRAWS - used);
+  // the chosen phrase: the day's selection, or (right after the first draw) the fresh one
+  const chosen: { message_text: string; category: FortuneCategory } | null =
+    day?.selected_draw_id ? day : fresh && fresh.draw_number === 1 ? fresh : null;
   const busy = phase === 'shaking' || phase === 'opening';
+  // closed while shaking (a fresh cookie), cracked while opening and whenever a phrase is chosen
+  const open = phase === 'opening' || (!busy && (phase === 'revealed' || !!chosen));
 
   const draw = async () => {
-    if (!isMe || busy || shown) return;              // no double draws (the server also refuses)
+    if (!isMe || busy || left === 0) return;         // the server enforces the limit too
     const quick = reducedMotion();
     setError('');
-    setPhase('shaking');
+    setPhase('shaking');                             // the cookie closes again, then shakes
     try {
-      const [result] = await Promise.all([drawFortune(), sleep(quick ? 0 : 750)]);
-      setDrawn(result);                             // saved on the server before anything is shown
+      const [result] = await Promise.all([drawFortuneMore(), sleep(quick ? 0 : 750)]);
+      setFresh(result);                              // saved on the server before anything is shown
       setPhase('opening');
       await sleep(quick ? 0 : 450);
       setPhase('revealed');
-      reload();
-    } catch {
+      await reload();
+      if (result.draw_number >= 2) setChooser(true); // compare and pick
+    } catch (e) {
       setPhase('idle');
-      setError('쿠키가 안 열렸어요. 다시 눌러 주세요.');
+      setError(e instanceof Error && e.message === 'no_draws_left' ? '오늘 기회를 모두 썼어요.' : '쿠키가 안 열렸어요. 다시 눌러 주세요.');
+      reload();
     }
   };
 
@@ -109,30 +123,96 @@ function FortuneCard({ person, isMe, fortune, loading, reload }: {
         <b>{person.nickname}</b>{isMe && <span className="me-tag">나</span>}
       </header>
 
-      {/* always the same element so the open transition can play */}
-      <button className="cookie-stage" onClick={draw} disabled={!isMe || !!shown || busy || loading}
+      {/* same element every time so the crack animation can play; only the first cookie opens by tap */}
+      <button className="cookie-stage" onClick={draw} disabled={!isMe || used > 0 || busy || loading}
         aria-label={isMe ? '포춘쿠키 열기' : `${person.nickname}의 포춘쿠키`}>
         <FortuneCookie open={open} shaking={phase === 'shaking'} />
       </button>
 
-      {shown && open ? (
-        <div className={`fortune-note ${phase === 'revealed' ? 'reveal' : ''}`} aria-live="polite">
-          <span className={`fortune-cat cat-${shown.category}`}>{CATEGORY[shown.category]}</span>
-          <p>{shown.message_text}</p>
+      {chosen && !busy ? (
+        <div className={`fortune-note ${phase === 'revealed' && fresh?.draw_number === 1 ? 'reveal' : ''}`} aria-live="polite">
+          <span className={`fortune-cat cat-${chosen.category}`}>{CATEGORY[chosen.category]}</span>
+          <p>{chosen.message_text}</p>
         </div>
+      ) : busy ? (
+        <div className="fortune-empty"><p className="muted">쿠키를 여는 중…</p></div>
       ) : isMe ? (
         <div className="fortune-empty">
           <p>오늘의 포춘쿠키를<br />뽑아보세요</p>
-          <button className="btn primary small fortune-draw" onClick={draw} disabled={busy || loading}>
-            {busy ? '여는 중…' : '오늘의 운세 뽑기'}
-          </button>
-          {error && <p className="error small">{error}</p>}
+          <button className="btn primary small fortune-draw" onClick={draw} disabled={loading}>오늘의 운세 뽑기</button>
         </div>
       ) : (
         <div className="fortune-empty"><p className="muted">{loading ? '불러오는 중…' : '아직 안 뽑았어!'}</p></div>
       )}
 
-      {shown && open && isMe && <small className="fortune-done">오늘의 포춘쿠키를 이미 뽑았어요 ✓</small>}
+      {isMe && used > 0 && !busy && (
+        <div className="fortune-actions">
+          <span className="fortune-left">{left > 0 ? `남은 기회 ${left}번` : '오늘 기회를 모두 썼어요'}</span>
+          {left > 0 && <button className="btn ghost small fortune-more" onClick={draw}>한 번 더 뽑기</button>}
+          {used >= 2 && <button className="text-btn fortune-rechoose" onClick={() => setChooser(true)}>다시 선택하기</button>}
+        </div>
+      )}
+      {!isMe && used > 0 && <small className="fortune-left">오늘 {used}번 뽑았어요</small>}
+      {error && <p className="error small">{error}</p>}
+
+      {isMe && chooser && (
+        <FortuneChooser draws={all} selectedId={day?.selected_draw_id ?? null}
+          onClose={() => setChooser(false)}
+          onPick={async (id) => { await selectFortune(id); await reload(); setChooser(false); }} />
+      )}
     </article>
+  );
+}
+
+const ORDINAL = ['첫 번째', '두 번째', '세 번째'];
+const CIRCLED = ['①', '②', '③'];
+
+/** Bottom sheet: compare today's cookies and keep one. Closing keeps the current choice. */
+function FortuneChooser({ draws, selectedId, onPick, onClose }: {
+  draws: FortuneDraw[]; selectedId: string | null; onPick: (id: string) => Promise<void>; onClose: () => void;
+}) {
+  const [pick, setPick] = useState(selectedId ?? draws[draws.length - 1]?.id ?? '');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const sheet = useRef<HTMLDivElement>(null);
+  const closeRef = useRef(onClose);
+  useEffect(() => { closeRef.current = onClose; });
+
+  useEffect(() => {
+    sheet.current?.focus();                          // once, when the sheet opens
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') closeRef.current(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  const confirm = async () => {
+    setBusy(true);
+    setError('');
+    try { await onPick(pick); } catch { setError('선택하지 못했어요. 다시 시도해 주세요.'); setBusy(false); }
+  };
+
+  return (
+    <div className="chooser-backdrop" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="chooser" role="dialog" aria-modal="true" aria-labelledby="chooser-title" tabIndex={-1} ref={sheet}>
+        <h3 id="chooser-title">{draws.length >= 3 ? '오늘의 포춘쿠키를 골라줘! 🥠' : '오늘 마음에 드는 문구는? 💚'}</h3>
+        <div className="choices" role="radiogroup" aria-label="오늘 뽑은 포춘쿠키">
+          {draws.map((d, i) => (
+            <button key={d.id} role="radio" aria-checked={pick === d.id} className={`choice ${pick === d.id ? 'on' : ''}`} onClick={() => setPick(d.id)}>
+              <span className="choice-head">
+                <span>{CIRCLED[i]} {ORDINAL[i]} 포춘쿠키</span>
+                {d.id === selectedId && <em>지금 선택</em>}
+              </span>
+              <span className="fortune-cat">{CATEGORY[d.category]}</span>
+              <span className="choice-text">{d.message_text}</span>
+            </button>
+          ))}
+        </div>
+        {error && <p className="error small">{error}</p>}
+        <div className="chooser-actions">
+          <button className="btn ghost" onClick={onClose} disabled={busy}>나중에 고를게요</button>
+          <button className="btn primary" onClick={confirm} disabled={busy || !pick}>{busy ? '저장 중…' : '이 문구로 선택하기'}</button>
+        </div>
+      </div>
+    </div>
   );
 }
