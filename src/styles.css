@@ -186,52 +186,62 @@ textarea { resize: none; line-height: 1.5; }
 .conflict-note { font-size: 14px; color: var(--ink-2); background: var(--pink-soft); border-radius: var(--r-md); padding: 10px 12px; }
 .conflict-text { margin: 6px 0 4px; color: var(--ink); white-space: pre-wrap; word-break: break-word; }
 
-/* 오늘의 포춘쿠키 */
+/* 오늘의 포춘쿠키 — white cards like the 명언 card; cookie on a soft round backdrop, paper note below */
 .fortune-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.fortune-slot {
-  display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0;
-  padding: 12px 10px 14px; text-align: center;
-  background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg);
+.fortune-card {
+  display: flex; flex-direction: column; align-items: center; gap: 10px; min-width: 0;
+  padding: 12px 12px 14px; text-align: center;
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow);
 }
-.fortune-slot.waiting { justify-content: center; background: transparent; border-style: dashed; min-height: 170px; }
-.fortune-who { display: flex; align-items: center; gap: 6px; font-size: 14px; max-width: 100%; }
-.fortune-who b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.fortune-who em { font-style: normal; font-size: 11px; color: var(--muted); }
-.cookie-btn { border: 0; background: none; padding: 4px; border-radius: 16px; cursor: pointer; touch-action: manipulation; line-height: 0; }
-.cookie-btn:disabled { cursor: default; }
-.cookie-btn:not(:disabled):active .cookie { transform: scale(0.96); }
-.cookie { display: inline-block; transition: transform 0.15s; }
-.cookie svg { overflow: visible; display: block; }
-.cookie .half-l, .cookie .half-r {
-  transform-box: view-box; transform-origin: 60px 70px;
-  transition: transform 0.45s cubic-bezier(0.3, 1.5, 0.5, 1);
+.fortune-card.waiting { justify-content: center; background: transparent; border-style: dashed; box-shadow: none; min-height: 200px; }
+.fortune-who { display: flex; align-items: center; gap: 6px; align-self: stretch; justify-content: center; font-size: 13px; min-width: 0; }
+.fortune-who b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
+.me-tag { font-size: 10px; font-weight: 700; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 0 6px; line-height: 16px; }
+.cookie-stage {
+  width: 96px; height: 96px; border-radius: 50%; border: 0; padding: 0;
+  display: grid; place-items: center; background: radial-gradient(circle at 50% 45%, #f7f3ec 0 60%, #f1ece3 100%);
+  cursor: pointer; touch-action: manipulation; transition: transform 0.15s;
 }
-.cookie.open .half-l { transform: translate(-9px, 5px) rotate(-20deg); }
-.cookie.open .half-r { transform: translate(9px, 5px) rotate(20deg); }
-.cookie .fold { transition: opacity 0.15s; }
-.cookie.open .fold { opacity: 0; }
+.cookie-stage:disabled { cursor: default; }
+.cookie-stage:not(:disabled):active { transform: scale(0.96); }
+.cookie { display: block; line-height: 0; margin-top: 4px; }
+.cookie svg { overflow: visible; display: block; width: 86px; height: auto; }
+.cookie .tab { transition: opacity 0.15s; }
+.cookie.open .tab { opacity: 0; }
+.cookie .half { transform-box: view-box; transition: transform 0.45s cubic-bezier(0.3, 1.5, 0.5, 1); }
+.cookie .half-l { transform-origin: 56px 74px; }
+.cookie .half-r { transform-origin: 60px 74px; }
+.cookie.open .half-l { transform: translate(-7px, 6px) rotate(-14deg); }
+.cookie.open .half-r { transform: translate(7px, 6px) rotate(12deg); }
+.cookie .crack { opacity: 0; transition: opacity 0.2s; }
+.cookie.open .crack { opacity: 1; }
 .cookie .paper {
   opacity: 0; transform-box: fill-box; transform-origin: center;
-  transform: translateY(8px) scale(0.4); transition: opacity 0.3s 0.15s, transform 0.4s 0.15s cubic-bezier(0.3, 1.4, 0.5, 1);
+  transform: translateY(26px) scale(0.4); transition: opacity 0.3s 0.15s, transform 0.45s 0.15s cubic-bezier(0.3, 1.4, 0.5, 1);
 }
-.cookie.open .paper { opacity: 1; transform: translateY(-12px) rotate(-6deg) scale(1); }
+.cookie.open .paper { opacity: 1; transform: translateY(0) rotate(-8deg) scale(1); }
 .cookie.shake svg { animation: cookie-shake 0.45s ease-in-out infinite; transform-origin: 50% 80%; }
 @keyframes cookie-shake {
   0%, 100% { transform: rotate(0); } 20% { transform: rotate(-7deg); } 40% { transform: rotate(6deg); }
   60% { transform: rotate(-4deg); } 80% { transform: rotate(3deg); }
 }
-.fortune-slip {
-  width: 100%; display: flex; flex-direction: column; align-items: center; gap: 4px;
-  padding: 10px 10px 8px; background: #fffdf7; border: 1px solid #ece3d2; border-radius: 6px;
-  box-shadow: 0 1px 0 rgba(120, 90, 40, 0.06);
+.fortune-note {
+  align-self: stretch; display: flex; flex-direction: column; align-items: center; gap: 6px;
+  padding: 12px 10px; background: #fbf8f2; border: 1px solid #efe8db; border-radius: 12px;
 }
-.fortune-slip p { margin: 0; font-size: 14px; line-height: 1.5; color: var(--ink); word-break: keep-all; overflow-wrap: anywhere; }
-.fortune-slip small { font-size: 11px; word-break: keep-all; }
-.fortune-slip.reveal { transform-origin: top center; animation: slip-unfold 0.4s ease-out; }
-@keyframes slip-unfold { from { opacity: 0; transform: scaleY(0.3) translateY(-6px); } to { opacity: 1; transform: none; } }
-.fortune-cat { font-size: 11px; font-weight: 700; color: #b0884e; letter-spacing: 0.04em; }
+.fortune-note p { margin: 0; font-size: 14.5px; line-height: 1.55; color: var(--ink); word-break: keep-all; overflow-wrap: anywhere; }
+.fortune-note.reveal { transform-origin: top center; animation: slip-unfold 0.4s ease-out; }
+@keyframes slip-unfold { from { opacity: 0; transform: scaleY(0.4) translateY(-6px); } to { opacity: 1; transform: none; } }
+.fortune-cat {
+  font-size: 11px; font-weight: 700; letter-spacing: 0.06em; color: #a5804a;
+  display: inline-flex; align-items: center; gap: 6px;
+}
+.fortune-cat::before, .fortune-cat::after { content: ''; width: 10px; height: 1px; background: #dccbaa; }
+.fortune-empty { align-self: stretch; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.fortune-empty p { margin: 0; font-size: 13.5px; line-height: 1.5; color: var(--ink-2); }
 .fortune-draw { width: 100%; }
-.fortune-wait { padding: 8px 0; }
+.fortune-done { font-size: 11px; color: var(--muted); word-break: keep-all; line-height: 1.4; }
+@media (max-width: 340px) { .fortune-grid { grid-template-columns: 1fr; } }
 
 /* Weekly Goal */
 .goal-list { list-style: none; margin: 0; padding: 6px 16px; }
@@ -429,6 +439,6 @@ textarea { resize: none; line-height: 1.5; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .bob, .day-dot.done, .check-btn.done .box, .cheer img, .tick.done, .cookie.shake svg, .fortune-slip.reveal { animation: none; }
-  .cookie .half-l, .cookie .half-r, .cookie .paper, .cookie .fold { transition: none; }
+  .bob, .day-dot.done, .check-btn.done .box, .cheer img, .tick.done, .cookie.shake svg, .fortune-note.reveal { animation: none; }
+  .cookie .half, .cookie .paper, .cookie .crack, .cookie .tab { transition: none; }
 }

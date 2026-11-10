@@ -218,9 +218,9 @@ select pg_temp.expect_error($$select public.add_goal('21번째')$$, 'too_many_ro
 reset role;
 
 -- 6d. 오늘의 포춘쿠키: one per person per day, drawn on the server, read-only for everyone
-select pg_temp.expect((select count(*) from public.fortune_messages where active) >= 60, 'fortune pool has 60+ messages');
-select pg_temp.expect((select count(distinct category) from public.fortune_messages) = 3
-                      and (select min(c) from (select count(*) c from public.fortune_messages group by category) x) >= 20, 'cheer/quote/advice, 20+ each');
+select pg_temp.expect((select count(*) from public.fortune_messages where active) >= 50, 'fortune pool has 50+ active messages');
+select pg_temp.expect(not exists (select 1 from public.fortune_messages where active and category not in ('quote', 'advice'))
+                      and (select min(c) from (select count(*) c from public.fortune_messages where active group by category) x) >= 20, 'active pool: 조언/명언 only, 20+ each');
 select pg_temp.as_user('00000000-0000-0000-0000-000000000001');
 select pg_temp.expect_error($$select * from public.fortune_messages$$, 'permission denied');
 select pg_temp.expect((public.draw_fortune()).profile_id = public.my_profile_id(), 'u1 draws a cookie');
@@ -234,6 +234,7 @@ select pg_temp.as_user('00000000-0000-0000-0000-000000000002');
 select pg_temp.expect((select count(*) from public.daily_fortunes) = 1, 'partner sees my cookie; their own chance is untouched');
 select pg_temp.expect((public.draw_fortune()).profile_id = public.my_profile_id(), 'u2 draws their own cookie');
 select pg_temp.expect((select count(distinct message_id) from public.daily_fortunes where fortune_date = public.kst_today()) = 2, 'the two of us got different messages today');
+select pg_temp.expect((select bool_and(category in ('quote', 'advice')) from public.daily_fortunes), 'draws come only from 조언/명언');
 select pg_temp.as_user('00000000-0000-0000-0000-000000000003');
 select pg_temp.expect((select count(*) from public.daily_fortunes) = 0, 'stranger sees no cookies');
 select pg_temp.expect_error($$select public.draw_fortune()$$, 'not_member');
