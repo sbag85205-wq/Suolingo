@@ -4,6 +4,7 @@ import { Mascot } from '../components/Mascot';
 import { Avatar } from '../components/Avatar';
 import { RoutineCard } from '../components/RoutineCard';
 import { FortuneSection } from '../components/Fortune';
+import { Interpretation } from '../components/Interpretation';
 import { formatLong, formatTime, weekOf } from '../lib/date';
 import { useLive } from '../lib/live';
 import { loadRange, postMessage, type Couple, type DailyMessage, type Profile } from '../lib/api';
@@ -83,7 +84,7 @@ export function Home({ couple, today }: { couple: Couple; today: string }) {
         <div className="section-head"><h2 id="h-week">오늘의 루틴</h2><span className="section-sub">루틴을 누르면 이번 주 기록</span></div>
         <div className="stack gap-lg">
           {people.map((p) => (
-            <RoutineCard key={p.id} person={p} isMe={p.id === me.id} color={colorOf(p)} goals={goalsOf(couple.goals, p.id)}
+            <RoutineCard key={p.id} person={p} isMe={p.id === me.id} meId={me.id} people={people} color={colorOf(p)} goals={goalsOf(couple.goals, p.id)}
               week={week} today={today} data={range.data} reload={range.reload} />
           ))}
         </div>
@@ -194,6 +195,7 @@ function TodayMessage({ couple, message, loading, onSaved }: {
         <button className="text-btn" onClick={startEdit}>수정</button>
       </div>
       <p className="quote-text">{message.content}</p>
+      <Interpretation message={message} people={people} editable onSaved={onSaved} />
     </div>
   );
 }

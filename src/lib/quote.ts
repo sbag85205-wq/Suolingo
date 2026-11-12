@@ -13,3 +13,8 @@ export function quoteSigner(message: DailyMessage, people: (Profile | null | und
 
 /** When the 명언 was last saved (updated_at follows every save). */
 export const quoteSavedAt = (message: DailyMessage) => message.updated_at ?? message.created_at;
+
+/** Who last saved the 명언 해석 (tracked separately from the 명언 itself). */
+export function interpretationEditor(message: DailyMessage, people: (Profile | null | undefined)[]): Profile | null {
+  return people.find((p) => p && p.id === message.interpretation_editor_id) ?? null;
+}

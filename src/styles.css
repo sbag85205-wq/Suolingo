@@ -469,7 +469,40 @@ textarea { resize: none; line-height: 1.5; }
   .bottom-nav { max-width: 480px; margin: 0 auto; }
 }
 
+/* 명언 해석 — folds open under the 명언, inside the same card */
+.interp { border-top: 1px solid var(--line); margin-top: 2px; padding-top: 2px; }
+.quote-card .interp { margin-left: 50px; }
+.interp-toggle { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 8px 0; background: none; border: 0;
+  color: var(--ink-2); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.interp-toggle:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; border-radius: 8px; }
+.interp-body { background: var(--surface-2); border-radius: var(--r-md); padding: 10px 12px; margin-bottom: 4px;
+  animation: interp-open 0.18s ease-out; }
+.interp-text { margin: 0; font-size: 14.5px; line-height: 1.6; color: var(--ink); white-space: pre-wrap; word-break: break-word;
+  max-height: 11.5em; overflow-y: auto; }
+.interp-meta { display: flex; align-items: center; gap: 8px; margin-top: 2px; }
+.interp-body textarea { background: var(--surface); }
+@keyframes interp-open { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+
+/* 한줄평 이모티콘 반응 — small, light, only the chosen one is tinted */
+.reactions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
+.react-row { display: flex; gap: 6px; }
+.react-btn { width: 40px; height: 40px; display: grid; place-items: center; padding: 0; border-radius: 999px;
+  border: 1px solid var(--line); background: var(--surface); font-size: 18px; line-height: 1; cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, transform 0.15s; }
+.react-btn span { filter: grayscale(0.35); opacity: 0.85; transition: filter 0.15s, opacity 0.15s; }
+.react-btn.on { background: var(--pink-soft); border-color: var(--pink); }
+.react-btn.on span { filter: none; opacity: 1; }
+.react-btn:active { transform: scale(0.94); }
+.react-btn:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+.react-btn.pop { animation: react-pop 0.32s ease-out; }
+@keyframes react-pop { 0% { transform: scale(1); } 40% { transform: scale(1.22); } 100% { transform: scale(1); } }
+.react-chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px 3px 6px; border-radius: 999px;
+  background: var(--pink-soft); font-size: 16px; line-height: 1.4; }
+.react-chip small { font-size: 12px; color: var(--ink-2); }
+.react-mini { font-size: 13px; line-height: 1; flex: none; }
+
 @media (prefers-reduced-motion: reduce) {
+  .react-btn.pop, .interp-body { animation: none; }
   .bob, .day-dot.done, .check-btn.done .box, .cheer img, .tick.done, .cookie.shake svg, .fortune-note.reveal, .chooser, .chooser-backdrop { animation: none; }
   .cookie .half, .cookie .paper, .cookie .crack, .cookie .tab { transition: none; }
 }

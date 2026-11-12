@@ -12,6 +12,9 @@ export type Goal = {
 export type DailyMessage = {
   id: string; date: string; author_id: string; last_editor_id: string | null; version: number;
   content: string; created_at: string; updated_at: string;
+  /** 명언 해석 — shared, saved separately (own editor/time/version; never changes the 명언 fields). */
+  interpretation: string | null; interpretation_editor_id: string | null;
+  interpretation_updated_at: string | null; interpretation_version: number;
 };
 /** 오늘의 포춘쿠키 — one row per person per day holding the SELECTED phrase (message_text/category). */
 export type FortuneCategory = 'cheer' | 'quote' | 'advice';
@@ -31,6 +34,18 @@ export type DailyCheck = { id: string; goal_id: string; owner_id: string; date: 
  *  오늘의 명언 (daily_messages) and from the check. */
 export type DailyNote = {
   id: string; owner_id: string; goal_id: string | null; goal_title: string | null; date: string; content: string; updated_at: string;
+};
+/** Emoji reaction to the partner's 한줄평 for one routine on one day (one per reactor). */
+export const REACTIONS = [
+  { emoji: '❤️', label: '사랑해' },
+  { emoji: '👏', label: '잘했어' },
+  { emoji: '🔥', label: '대단해' },
+  { emoji: '🥹', label: '감동이야' },
+  { emoji: '💚', label: '응원해' },
+] as const;
+export type ReactionEmoji = (typeof REACTIONS)[number]['emoji'];
+export type RoutineReaction = {
+  id: string; goal_id: string; note_owner_id: string; date: string; reactor_id: string; emoji: ReactionEmoji; updated_at: string;
 };
 export type Couple = { me: Profile; partner: Profile | null; goals: Goal[] };
 
@@ -106,12 +121,13 @@ export async function loadCouple(): Promise<Couple | null> {
 }
 
 export async function loadRange(from: string, to: string) {
-  const [msgs, checks, notes, fortunes, draws] = await Promise.all([
+  const [msgs, checks, notes, fortunes, draws, reactions] = await Promise.all([
     supabase.from('daily_messages').select('*').gte('date', from).lte('date', to),
     supabase.from('daily_checks').select('id, goal_id, owner_id, date, completed, goal_title').gte('date', from).lte('date', to),
     supabase.from('daily_notes').select('id, owner_id, goal_id, goal_title, date, content, updated_at').gte('date', from).lte('date', to),
     supabase.from('daily_fortunes').select('id, profile_id, fortune_date, selected_draw_id, message_text, category, created_at').gte('fortune_date', from).lte('fortune_date', to),
     supabase.from('fortune_draws').select('id, daily_fortune_id, profile_id, fortune_date, draw_number, message_text, category, created_at').gte('fortune_date', from).lte('fortune_date', to).order('draw_number'),
+    supabase.from('routine_reactions').select('id, goal_id, note_owner_id, date, reactor_id, emoji, updated_at').gte('date', from).lte('date', to),
   ]);
   return {
     messages: check(msgs) as DailyMessage[],
@@ -119,6 +135,7 @@ export async function loadRange(from: string, to: string) {
     notes: check(notes) as DailyNote[],
     fortunes: check(fortunes) as DailyFortune[],
     draws: check(draws) as FortuneDraw[],
+    reactions: check(reactions) as RoutineReaction[],
   };
 }
 export type RangeData = Awaited<ReturnType<typeof loadRange>>;
@@ -129,6 +146,22 @@ export async function postMessage(content: string, expectedVersion: number): Pro
   const res = await supabase.rpc('post_message', { p_content: content, p_expected_version: expectedVersion });
   if (res.error) throw new Error(res.error.message.includes('conflict') ? 'conflict' : res.error.message);
   return res.data;
+}
+
+/** Write/edit today's 명언 해석. expectedVersion = interpretation_version the edit started from.
+ *  Throws Error('conflict') if the other person saved in between, Error('no_message') if there's no 명언 yet. */
+export async function saveInterpretation(text: string, expectedVersion: number): Promise<DailyMessage> {
+  const res = await supabase.rpc('save_interpretation', { p_text: text, p_expected_version: expectedVersion });
+  if (res.error) {
+    const m = res.error.message;
+    throw new Error(m.includes('conflict') ? 'conflict' : m.includes('no_message') ? 'no_message' : m);
+  }
+  return res.data;
+}
+
+/** React to the partner's 한줄평 today (emoji = set/replace, null = remove mine). */
+export async function setReaction(goalId: string, date: string, emoji: ReactionEmoji | null) {
+  check(await supabase.rpc('set_reaction', { p_goal_id: goalId, p_date: date, p_emoji: emoji }));
 }
 
 /** Open one more cookie today (server picks; max 3 a day, the 1st is auto-selected).

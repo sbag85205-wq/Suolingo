@@ -5,7 +5,9 @@ import { formatLong, formatShort, formatTime, monthGrid, monthRange, pad } from 
 import { useLive } from '../lib/live';
 import { loadRange, type Couple, type DailyMessage, type Profile } from '../lib/api';
 import { quoteSavedAt, quoteSigner } from '../lib/quote';
-import { countsOn, dayStatus, goalsOf, isDone, nameOn } from '../lib/routines';
+import { Interpretation } from '../components/Interpretation';
+import { Reactions } from '../components/Reactions';
+import { countsOn, dayStatus, goalsOf, isDone, nameOn, reactionsVisible } from '../lib/routines';
 
 const WEEK = ['일', '월', '화', '수', '목', '금', '토'];
 
@@ -176,6 +178,10 @@ export function Records({ couple, today }: { couple: Couple; today: string }) {
                                   <span className={`chip ${done ? 'done' : ''}`}>{done ? '완료' : '미완료'}</span>
                                 </div>
                                 {note && <p className="note-text">{note.content}</p>}
+                                {reactionsVisible(range.data?.checks, range.data?.notes, g.id, selected) && (
+                                  <Reactions goalId={g.id} date={selected} ownerId={p.id} meId={me.id} people={people}
+                                    reactions={range.data?.reactions} canReact={false} />
+                                )}
                               </li>
                             );
                           })}
@@ -212,6 +218,7 @@ function PastQuote({ message, people, meId }: { message: DailyMessage; people: P
         </div>
       </div>
       <blockquote className="past-quote-text">{message.content}</blockquote>
+      <Interpretation message={message} people={people} editable={false} />
     </div>
   );
 }

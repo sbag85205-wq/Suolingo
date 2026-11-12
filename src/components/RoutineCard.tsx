@@ -3,8 +3,9 @@ import { notePlaceholder, type AVATARS } from '../config';
 import { Avatar } from './Avatar';
 import { formatShort, weekdayKo } from '../lib/date';
 import { addGoal, renameGoal, saveGoalNote, setCheck, setGoalActive, type Goal, type Profile, type RangeData } from '../lib/api';
-import { countsOn, dayStatus, isDone, nameOn } from '../lib/routines';
+import { countsOn, dayStatus, isDone, nameOn, reactionsOn, reactionsVisible } from '../lib/routines';
 import { notifyChange } from '../lib/live';
+import { Reactions } from './Reactions';
 
 /** Routine list lives in the couple data, so changes to routines refresh everything. */
 const refreshAll = async (reload: () => Promise<void>) => { notifyChange(); await reload(); };
@@ -22,8 +23,8 @@ const CHEVRON = 'M4 6l4 4 4-4';
 const CHECK = 'M3.5 8.5l3 3 6-7';
 
 /** One person's routines for today: check each, expand one to see its week + 한줄평. */
-export function RoutineCard({ person, isMe, color, goals, week, today, data, reload }: {
-  person: Profile; isMe: boolean; color: Color; goals: Goal[];
+export function RoutineCard({ person, isMe, meId, people, color, goals, week, today, data, reload }: {
+  person: Profile; isMe: boolean; meId: string; people: (Profile | null | undefined)[]; color: Color; goals: Goal[];
   week: string[]; today: string; data: RangeData | undefined; reload: () => Promise<void>;
 }) {
   const active = goals.filter((g) => g.active);
@@ -57,7 +58,7 @@ export function RoutineCard({ person, isMe, color, goals, week, today, data, rel
 
       <ul className="routine-list">
         {active.map((g) => (
-          <RoutineItem key={g.id} goal={g} isMe={isMe} open={openId === g.id}
+          <RoutineItem key={g.id} goal={g} isMe={isMe} ownerId={person.id} meId={meId} people={people} open={openId === g.id}
             onToggleOpen={() => setOpenId(openId === g.id ? null : g.id)}
             week={week} today={today} data={data} reload={reload} />
         ))}
@@ -95,8 +96,8 @@ export function RoutineCard({ person, isMe, color, goals, week, today, data, rel
   );
 }
 
-function RoutineItem({ goal, isMe, open, onToggleOpen, week, today, data, reload }: {
-  goal: Goal; isMe: boolean; open: boolean; onToggleOpen: () => void;
+function RoutineItem({ goal, isMe, ownerId, meId, people, open, onToggleOpen, week, today, data, reload }: {
+  goal: Goal; isMe: boolean; ownerId: string; meId: string; people: (Profile | null | undefined)[]; open: boolean; onToggleOpen: () => void;
   week: string[]; today: string; data: RangeData | undefined; reload: () => Promise<void>;
 }) {
   const [editing, setEditing] = useState(false);
@@ -106,6 +107,8 @@ function RoutineItem({ goal, isMe, open, onToggleOpen, week, today, data, reload
   const doneToday = optimistic ?? isDone(data?.checks, goal.id, today);
   const selected = week.includes(picked) && picked <= today ? picked : today;
   const noteOn = (d: string) => data?.notes.find((n) => n.goal_id === goal.id && n.date === d);
+  const showReactions = (d: string) => reactionsVisible(data?.checks, data?.notes, goal.id, d);
+  const todayReaction = showReactions(today) ? reactionsOn(data?.reactions, goal.id, today)[0] : undefined;
 
   const toggle = async () => {
     const next = !doneToday;
@@ -141,6 +144,7 @@ function RoutineItem({ goal, isMe, open, onToggleOpen, week, today, data, reload
         <button className="routine-name" onClick={onToggleOpen} aria-expanded={open}>
           <span className={doneToday ? 'is-done' : ''}>{goal.title}</span>
           {noteOn(today) && <i className="note-dot" aria-label="오늘 한줄평 있음" />}
+          {todayReaction && <span className="react-mini" aria-label={`오늘 받은 반응 ${todayReaction.emoji}`}>{todayReaction.emoji}</span>}
           <span className={`chev ${open ? 'up' : ''}`}><Icon d={CHEVRON} size={12} /></span>
         </button>
         {isMe && (
@@ -187,6 +191,10 @@ function RoutineItem({ goal, isMe, open, onToggleOpen, week, today, data, reload
               <p className="note-text">{noteOn(selected)!.content}</p>
             ) : (
               <p className="muted small">이 날은 한줄평이 없어요.</p>
+            )}
+            {showReactions(selected) && (
+              <Reactions goalId={goal.id} date={selected} ownerId={ownerId} meId={meId} people={people}
+                reactions={data?.reactions} canReact={selected === today} onChanged={reload} />
             )}
           </div>
         </div>

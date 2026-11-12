@@ -2,7 +2,7 @@
 // A routine counts from its start_date up to (not including) the KST day it was archived,
 // so days before a routine existed — or after it was put away — are never shown as missed.
 import { kstToday } from './date';
-import type { DailyCheck, DailyNote, Goal } from './api';
+import type { DailyCheck, DailyNote, Goal, RoutineReaction } from './api';
 
 export const kstDateOf = (iso: string) => kstToday(new Date(iso));
 
@@ -30,3 +30,16 @@ export function nameOn(goal: Goal, day: string, checks?: DailyCheck[], notes?: D
     ?? notes?.find((n) => n.goal_id === goal.id && n.date === day)?.goal_title
     ?? goal.title;
 }
+
+/**
+ * Reactions are shown only while the routine is DONE and has a non-empty 한줄평
+ * that day. The stored reaction is kept either way (un-checking or clearing the
+ * 한줄평 just hides it; it reappears if both come back).
+ */
+export function reactionsVisible(checks: DailyCheck[] | undefined, notes: DailyNote[] | undefined, goalId: string, date: string) {
+  return !!checks?.some((c) => c.goal_id === goalId && c.date === date && c.completed)
+    && !!notes?.some((n) => n.goal_id === goalId && n.date === date && n.content.trim() !== '');
+}
+
+export const reactionsOn = (reactions: RoutineReaction[] | undefined, goalId: string, date: string) =>
+  reactions?.filter((r) => r.goal_id === goalId && r.date === date) ?? [];

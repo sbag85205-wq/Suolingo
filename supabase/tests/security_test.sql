@@ -293,6 +293,114 @@ select pg_temp.expect((select count(*) from public.fortune_draws where profile_i
 select pg_temp.expect((select count(*) from public.fortune_draws where profile_id = public.my_profile_id() and fortune_date < public.kst_today()) = 3, 'yesterday''s 3 draws kept');
 reset role;
 
+-- 6b. 명언 해석: one shared 해석 per 명언, saved separately, today only
+reset role;
+create table public._m as select content, author_id, last_editor_id, version, updated_at from public.daily_messages where date = public.kst_today();
+select pg_temp.expect((select interpretation is null and interpretation_version = 0 from public.daily_messages where date = public.kst_today()), 'new 해석 columns start empty');
+select pg_temp.as_user('00000000-0000-0000-0000-000000000002');
+select pg_temp.expect((public.save_interpretation('  스스로에게 변명하지 말자  ', 0)).interpretation = '스스로에게 변명하지 말자', 'u2 writes the 해석 (trimmed)');
+reset role;
+select pg_temp.expect((select (m.content, m.author_id, m.last_editor_id, m.version, m.updated_at) = (o.content, o.author_id, o.last_editor_id, o.version, o.updated_at)
+                       from public.daily_messages m, public._m o where m.date = public.kst_today()),
+                      'saving the 해석 leaves the 명언 text/author/last editor/version/time unchanged');
+select pg_temp.expect((select interpretation_editor_id = (select id from public.profiles where slot = 2) and interpretation_version = 1 and interpretation_updated_at is not null
+                       from public.daily_messages where date = public.kst_today()), '해석 editor = u2, 해석 version 1');
+select pg_temp.as_user('00000000-0000-0000-0000-000000000001');
+select pg_temp.expect_error($$select public.save_interpretation('옛 버전에서 고친 해석', 0)$$, 'conflict');
+select pg_temp.expect((select interpretation from public.daily_messages where date = public.kst_today()) = '스스로에게 변명하지 말자', 'stale 해석 edit does not overwrite');
+select pg_temp.expect((public.save_interpretation('u1이 고친 해석', 1)).interpretation_version = 2, 'u1 edits the 해석 from the latest version');
+select pg_temp.expect_error($$select public.save_interpretation('   ', 2)$$, 'empty');
+-- editing only the 명언 keeps the 해석 (text, editor, version)
+select pg_temp.expect((public.post_message('명언만 바꿨어', (select version from public.daily_messages where date = public.kst_today()))).interpretation = 'u1이 고친 해석',
+                      'editing the 명언 keeps the 해석');
+select pg_temp.as_user('00000000-0000-0000-0000-000000000002');
+select public.post_message('u2가 바꾼 명언', (select version from public.daily_messages where date = public.kst_today()));
+select pg_temp.expect((select last_editor_id = public.my_profile_id() and interpretation_editor_id <> public.my_profile_id() and interpretation_version = 2
+                       from public.daily_messages where date = public.kst_today()), '명언 edit by u2: 명언 editor u2, 해석 editor still u1');
+select pg_temp.expect_error($$update public.daily_messages set interpretation_editor_id = null$$, 'permission denied');
+select pg_temp.expect_error($$update public.daily_messages set interpretation_version = 0$$, 'permission denied');
+select pg_temp.expect_error($$update public.daily_messages set interpretation_updated_at = now()$$, 'permission denied');
+-- a direct column update still gets server-set metadata
+update public.daily_messages set interpretation = '직접 고친 해석' where date = public.kst_today();
+select pg_temp.expect((select interpretation_editor_id = public.my_profile_id() and interpretation_version = 3 from public.daily_messages where date = public.kst_today()),
+                      'direct 해석 update: editor/version set by the server');
+-- past 해석 is read-only for both
+update public.daily_messages set interpretation = '과거 해석' where date < public.kst_today();
+select pg_temp.as_user('00000000-0000-0000-0000-000000000001');
+update public.daily_messages set interpretation = '과거 해석' where date < public.kst_today();
+reset role;
+select pg_temp.expect(not exists (select 1 from public.daily_messages where date < public.kst_today() and interpretation is not null), 'nobody can write a past day''s 해석');
+-- strangers and anon
+select pg_temp.as_user('00000000-0000-0000-0000-000000000003');
+select pg_temp.expect_error($$select public.save_interpretation('x', 3)$$, 'not_member');
+update public.daily_messages set interpretation = 'stranger';
+reset role;
+select pg_temp.expect((select interpretation from public.daily_messages where date = public.kst_today()) = '직접 고친 해석', 'stranger cannot change the 해석');
+set role anon;
+select pg_temp.expect_error($$select public.save_interpretation('x', 3)$$, 'permission denied');
+reset role;
+-- no 명언 today → no 해석
+update public.daily_messages set date = date - 1 where date = public.kst_today();
+select pg_temp.as_user('00000000-0000-0000-0000-000000000001');
+select pg_temp.expect_error($$select public.save_interpretation('명언 없이', 0)$$, 'no_message');
+reset role;
+update public.daily_messages set date = date + 1 where date = public.kst_today() - 1;
+drop table public._m;
+
+-- 6c. 한줄평 이모티콘 반응: partner only, finished routine + written 한줄평, today only
+create or replace function pg_temp.goal_of(p_slot int) returns uuid language sql security definer as $f$
+  select g.id from public.goals g join public.profiles p on p.id = g.owner_id
+  where p.slot = p_slot and g.active order by g.sort_order, g.created_at limit 1 $f$;
+select pg_temp.as_user('00000000-0000-0000-0000-000000000002');
+select pg_temp.expect_error($$select public.set_reaction(pg_temp.goal_of(1), public.kst_today(), '❤️')$$, 'note_not_ready');
+select pg_temp.as_user('00000000-0000-0000-0000-000000000001');
+select public.set_check(pg_temp.goal_of(1), true);
+select pg_temp.as_user('00000000-0000-0000-0000-000000000002');
+select pg_temp.expect_error($$select public.set_reaction(pg_temp.goal_of(1), public.kst_today(), '❤️')$$, 'note_not_ready');
+select pg_temp.as_user('00000000-0000-0000-0000-000000000001');
+select public.save_goal_note(pg_temp.goal_of(1), '푸시업 10개 성공!');
+select pg_temp.expect_error($$select public.set_reaction(pg_temp.goal_of(1), public.kst_today(), '❤️')$$, 'own_note');
+select pg_temp.as_user('00000000-0000-0000-0000-000000000002');
+select pg_temp.expect((public.set_reaction(pg_temp.goal_of(1), public.kst_today(), '❤️')).emoji = '❤️', 'u2 reacts ❤️ to u1''s finished 한줄평');
+select public.set_reaction(pg_temp.goal_of(1), public.kst_today(), '❤️');
+select pg_temp.expect((select count(*) from public.routine_reactions) = 1, 'same request twice → still one reaction');
+select pg_temp.expect((public.set_reaction(pg_temp.goal_of(1), public.kst_today(), '👏')).emoji = '👏', 'another emoji replaces it');
+select pg_temp.expect((select count(*) = 1 and min(emoji) = '👏' from public.routine_reactions), 'one active reaction per person per 한줄평');
+select pg_temp.expect_error($$select public.set_reaction(pg_temp.goal_of(1), public.kst_today(), '😀')$$, 'bad_emoji');
+select pg_temp.expect(public.set_reaction(pg_temp.goal_of(1), public.kst_today(), null) is null, 'NULL = cancel');
+select pg_temp.expect((select count(*) from public.routine_reactions) = 0, 'cancel removes my reaction');
+select public.set_reaction(pg_temp.goal_of(1), public.kst_today(), '🔥');
+select pg_temp.expect_error($$select public.set_reaction(pg_temp.goal_of(1), public.kst_today() - 1, '❤️')$$, 'read_only_day');
+select pg_temp.expect_error($$select public.set_reaction(pg_temp.goal_of(2), public.kst_today(), '❤️')$$, 'own_note');
+select pg_temp.expect_error($$select public.set_reaction(gen_random_uuid(), public.kst_today(), '❤️')$$, 'not_found');
+select pg_temp.expect_error($$insert into public.routine_reactions (couple_id, goal_id, note_owner_id, date, reactor_id, emoji) select couple_id, pg_temp.goal_of(1), id, public.kst_today(), public.my_profile_id(), '❤️' from public.profiles where slot = 1$$, 'permission denied');
+select pg_temp.expect_error($$update public.routine_reactions set emoji = '❤️'$$, 'permission denied');
+select pg_temp.expect_error($$delete from public.routine_reactions$$, 'permission denied');
+select pg_temp.as_user('00000000-0000-0000-0000-000000000001');
+select pg_temp.expect((select emoji from public.routine_reactions) = '🔥', 'the 한줄평 writer sees the reaction');
+select pg_temp.expect((select content from public.daily_notes where goal_id = pg_temp.goal_of(1) and date = public.kst_today()) = '푸시업 10개 성공!', 'reacting never changes the 한줄평');
+select pg_temp.expect_error($$update public.routine_reactions set emoji = '❤️'$$, 'permission denied');
+select pg_temp.expect_error($$delete from public.routine_reactions$$, 'permission denied');
+-- clearing the 한줄평 / un-checking keeps the stored reaction (the app just hides it)
+select public.save_goal_note(pg_temp.goal_of(1), '');
+select public.set_check(pg_temp.goal_of(1), false);
+select pg_temp.expect((select count(*) from public.routine_reactions) = 1, 'reaction kept after the 한줄평 is cleared / un-checked');
+select pg_temp.as_user('00000000-0000-0000-0000-000000000002');
+select pg_temp.expect_error($$select public.set_reaction(pg_temp.goal_of(1), public.kst_today(), '❤️')$$, 'note_not_ready');
+select pg_temp.as_user('00000000-0000-0000-0000-000000000001');
+select public.set_check(pg_temp.goal_of(1), true);
+select public.save_goal_note(pg_temp.goal_of(1), '다시 썼어');
+select pg_temp.as_user('00000000-0000-0000-0000-000000000003');
+select pg_temp.expect((select count(*) from public.routine_reactions) = 0, 'stranger sees no reactions');
+select pg_temp.expect_error($$select public.set_reaction(pg_temp.goal_of(1), public.kst_today(), '❤️')$$, 'not_member');
+reset role;
+set role anon;
+select pg_temp.expect_error($$select public.set_reaction(pg_temp.goal_of(1), public.kst_today(), '❤️')$$, 'permission denied');
+select pg_temp.expect_error($$select * from public.routine_reactions$$, 'permission denied');
+reset role;
+select pg_temp.expect_error($$insert into public.routine_reactions (couple_id, goal_id, note_owner_id, date, reactor_id, emoji) select couple_id, pg_temp.goal_of(1), id, public.kst_today(), id, '❤️' from public.profiles where slot = 1$$, 'check constraint');
+select pg_temp.expect(exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and tablename = 'routine_reactions'), 'reactions are in realtime');
+
 -- 7. recovery: code moves u1 to a new device and is rotated
 set role service_role;
 select pg_temp.expect_error($$select public.gate_recover('00000000-0000-0000-0000-000000000004','wrong','new')$$, 'invalid_code');
